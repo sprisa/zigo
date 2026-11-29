@@ -1,0 +1,90 @@
+name: Test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+# A newer push to a pull request replaces its run in progress. Runs on main are
+# never cancelled, so every commit there is tested.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  linux:
+    name: Linux ${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    # Regenerating examples/ghostty builds Ghostty three times when Zig's
+    # cache is cold.
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: 0.17.1
+      - name: Vet
+        run: go vet ./... && cd sqlite && go vet ./...
+      # Includes regenerating the examples, comparing them with the committed
+      # files, and checking each build's peak memory against its budget. The
+      # job summary lists each example's build time and peak memory.
+      - name: Test without cgo
+        run: |
+          printf '| Example | Arch | Build time | Peak memory |\n| --- | --- | --- | --- |\n' >> "$GITHUB_STEP_SUMMARY"
+          CGO_ENABLED=0 go test -count=1 -v ./...
+      # Under cgo, zigo blocks signals around calls into libraries with
+      # threadlocal variables: a different path from the run above.
+      - name: Test with the race detector
+        run: go test -race -count=1 ./zig/... ./examples/...
+      # Libraries' copies of the runtime leave out what they do not use.
+      - name: Test each version of the runtime
+        run: |
+          for tags in zigo_no_threadlocals zigo_no_libc zigo_no_threadlocals,zigo_no_libc; do
+            go vet -tags "$tags" ./zig
+            CGO_ENABLED=0 go test -count=1 -tags "$tags" ./zig
+          done
+      # A module of its own.
+      - name: Test SQLite
+        working-directory: sqlite
+        run: CGO_ENABLED=0 go test -count=1 ./... && go test -race -count=1 ./...
+      # How database/sql reads rows depends on the Go version.
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27'
+      - name: Test SQLite with Go 1.27
+        working-directory: sqlite
+        env:
+          GOTOOLCHAIN: local
+        run: CGO_ENABLED=0 go test -count=1 ./... && go test -race -count=1 ./...
+
+      # With cgo, for mattn/go-sqlite3. Both drivers have the same name, so
+      # this renames one.
+      - name: Compare SQLite's options with mattn/go-sqlite3's
+        working-directory: sqlite/bench
+        run: go test -count=1 -tags parity -ldflags="-X github.com/sprisa/zigo/sqlite.driverName=zigo" ./parity
+
+  macos:
+    name: macOS (unsupported platform stubs)
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Vet
+        run: go vet ./... && cd sqlite && go vet ./...
+      - name: Test
+        run: go test -short -count=1 ./... && cd sqlite && go test -count=1 ./...
