@@ -1,0 +1,13 @@
+# Build outputs. The generated zigo_linux_<arch>.img images are committed:
+# go:embed needs them.
+*.bin
+*.o
+*.elf
+*.test
+*.out
+*.prof
+/dist/
+.zig-cache/
+zig-cache/
+zig-out/
+.DS_Store
