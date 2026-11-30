@@ -3,7 +3,6 @@ package main
 import (
 	"bytes"
 	"crypto/sha256"
-	"debug/elf"
 	_ "embed"
 	"fmt"
 	"os"
@@ -33,17 +32,77 @@ var memorySource []byte
 
 // target is a platform zigo builds libraries for.
 type target struct {
-	goarch, zigArch string
+	goos, goarch, zigArch string
 	// cpuFlags are for zig build-obj; cpu is for a project's build.zig.
 	cpuFlags []string
 	cpu      string
 }
 
-var targets = []target{
-	{goarch: "amd64", zigArch: "x86_64", cpu: "baseline"},
-	// x28 holds the current goroutine on linux/arm64, and Go's signal
-	// handler reads it while Zig runs, so Zig must never use it.
-	{goarch: "arm64", zigArch: "aarch64", cpuFlags: []string{"-mcpu=generic+reserve_x28"}, cpu: "baseline+reserve_x28"},
+var (
+	linuxAMD64 = target{goos: "linux", goarch: "amd64", zigArch: "x86_64", cpu: "baseline"}
+	// x28 holds the current goroutine on arm64. On Linux, Go's signal handler
+	// reads it while Zig runs, so Zig must never use it. On macOS, the handler
+	// finds the goroutine another way, as libSystem can use x28.
+	linuxARM64 = target{goos: "linux", goarch: "arm64", zigArch: "aarch64",
+		cpuFlags: []string{"-mcpu=generic+reserve_x28"}, cpu: "baseline+reserve_x28"}
+	darwinAMD64 = target{goos: "darwin", goarch: "amd64", zigArch: "x86_64", cpu: "baseline"}
+	darwinARM64 = target{goos: "darwin", goarch: "arm64", zigArch: "aarch64", cpu: "baseline"}
+
+	targets = []target{linuxAMD64, linuxARM64, darwinAMD64, darwinARM64}
+)
+
+// minMacOS is the oldest macOS that Go supports.
+const minMacOS = "13.0"
+
+func (t target) String() string { return t.goos + "/" + t.goarch }
+
+// file is t's name in files' names.
+func (t target) file() string { return t.goos + "_" + t.goarch }
+
+// zigTarget is zig's name for t. On Linux, libc's headers are musl's.
+func (t target) zigTarget(libc bool) string {
+	switch {
+	case t.goos == "darwin":
+		return t.zigArch + "-macos." + minMacOS
+	case libc:
+		return t.zigArch + "-linux-musl"
+	}
+	return t.zigArch + "-linux-none"
+}
+
+// builtTargets returns the targets that have an image, in order.
+func builtTargets(images map[string]*image) []target {
+	return slices.DeleteFunc(slices.Clone(targets), func(t target) bool { return images[t.String()] == nil })
+}
+
+// parsePlatforms parses a list such as linux,darwin/arm64. An empty one is
+// every platform.
+func parsePlatforms(list string) ([]target, error) {
+	if list == "" {
+		return targets, nil
+	}
+	chosen := map[string]bool{}
+	for name := range strings.SplitSeq(list, ",") {
+		name = strings.TrimSpace(name)
+		found := false
+		for _, t := range targets {
+			if name == t.String() || name == t.goos {
+				chosen[t.String()], found = true, true
+			}
+		}
+		if !found {
+			return nil, fmt.Errorf("unknown platform %q; want some of linux, darwin, %s", name, joinTargets(targets))
+		}
+	}
+	return slices.DeleteFunc(slices.Clone(targets), func(t target) bool { return !chosen[t.String()] }), nil
+}
+
+func joinTargets(list []target) string {
+	var names []string
+	for _, t := range list {
+		names = append(names, t.String())
+	}
+	return strings.Join(names, ", ")
 }
 
 // options are the zigo command's settings.
@@ -61,6 +120,8 @@ type options struct {
 	defines    []string
 	// add is a Zig file to add to the library, or "".
 	add string
+	// platforms are the ones to build for, or all of them if it is empty.
+	platforms []target
 	// importPath is the output package's import path, found from go.mod
 	// when empty.
 	importPath string
@@ -106,12 +167,9 @@ comptime {
 // compileFlags are the Zig compiler flags for code zigo compiles itself.
 // With libc, the code can use std.c and include C headers.
 func compileFlags(t target, optimize string, libc bool) []string {
-	abi := "none"
-	if libc {
-		abi = "musl"
-	}
+	libc = libc || t.goos == "darwin" // Where it is always libSystem.
 	args := []string{
-		"-target", t.zigArch + "-linux-" + abi,
+		"-target", t.zigTarget(libc),
 		"-O" + optimize,
 		// Position-independent code, loaded at an address chosen at run time.
 		"-fPIC",
@@ -133,7 +191,7 @@ func compileFlags(t target, optimize string, libc bool) []string {
 // compile compiles a single-file library for t with zigo's root module,
 // returning the object and its exported functions.
 func compile(work, src string, t target, lib, module string, o options) (string, []string, error) {
-	obj := filepath.Join(work, t.goarch+".o")
+	obj := filepath.Join(work, t.file()+".o")
 	args := append([]string{"build-obj"}, compileFlags(t, o.optimize, o.libc)...)
 	args = append(args,
 		"--dep", "zigo", "--dep", module, "-Mroot="+filepath.Join(src, "root.zig"),
@@ -141,7 +199,7 @@ func compile(work, src string, t target, lib, module string, o options) (string,
 		"-Mzigo="+filepath.Join(src, "zigo.zig"),
 		"-femit-bin="+obj,
 	)
-	if err := run("", t.goarch+" "+o.optimize+" compile", "zig", args...); err != nil {
+	if err := run("", t.String()+" "+o.optimize+" compile", "zig", args...); err != nil {
 		return "", nil, err
 	}
 	exports, _, err := objectSymbols(obj, o.exportPrefix)
@@ -155,18 +213,18 @@ func compile(work, src string, t target, lib, module string, o options) (string,
 // library it installs, the objects in it, zigo's support object to link with
 // it, which includes o.add, and the functions the library and o.add export.
 func buildProject(work, src string, t target, dir string, o options) (lib string, members []string, support string, exports []string, err error) {
-	prefix := filepath.Join(work, t.goarch+"-install")
+	prefix := filepath.Join(work, t.file()+"-install")
 	args := []string{"build", "--prefix", prefix,
-		// A library can use musl's headers. zigo links libc itself, and
-		// only if the library needs it.
-		"-Dtarget=" + t.zigArch + "-linux-musl",
+		// On Linux, a library can use musl's headers. zigo links libc itself,
+		// and only if the library needs it.
+		"-Dtarget=" + t.zigTarget(true),
 		"-Dcpu=" + t.cpu,
 		"-Doptimize=" + o.optimize,
 	}
 	for _, d := range o.defines {
 		args = append(args, "-D"+d)
 	}
-	if err := run(dir, t.goarch+" "+o.optimize+" zig build", "zig", args...); err != nil {
+	if err := run(dir, t.String()+" "+o.optimize+" zig build", "zig", args...); err != nil {
 		return "", nil, "", nil, err
 	}
 	matches, err := filepath.Glob(filepath.Join(prefix, o.libPattern))
@@ -179,7 +237,7 @@ func buildProject(work, src string, t target, dir string, o options) (lib string
 	}
 	lib = matches[0]
 
-	members, exports, err = extractArchive(filepath.Join(work, t.goarch+"-members"), lib, o.exportPrefix)
+	members, exports, err = extractArchive(filepath.Join(work, t.file()+"-members"), lib, o.exportPrefix)
 	if err != nil {
 		return "", nil, "", nil, err
 	}
@@ -195,11 +253,11 @@ func buildProject(work, src string, t target, dir string, o options) (lib string
 		return lib, members, support, slices.Compact(exports), nil
 	}
 
-	support = filepath.Join(work, t.goarch+"-support.o")
+	support = filepath.Join(work, t.file()+"-support.o")
 	args = append([]string{"build-obj"}, compileFlags(t, o.optimize, false)...)
 	args = append(args, "--dep", "zigo", "-Mroot="+filepath.Join(src, "support.zig"),
 		"-Mzigo="+filepath.Join(src, "zigo.zig"), "-femit-bin="+support)
-	if err := run("", t.goarch+" "+o.optimize+" support", "zig", args...); err != nil {
+	if err := run("", t.String()+" "+o.optimize+" support", "zig", args...); err != nil {
 		return "", nil, "", nil, err
 	}
 	return lib, members, support, exports, nil
@@ -243,7 +301,7 @@ func extractArchive(dir, lib, prefix string) (members, exports []string, err err
 // without an interpreter: lld resolves every reference and lists the
 // absolute pointers left for zigo's loader as RELATIVE relocations.
 func link(work string, t target, exports []string, inputs ...string) (string, error) {
-	linked := filepath.Join(work, t.goarch+".elf")
+	linked := filepath.Join(work, t.file()+".elf")
 	args := []string{"ld.lld",
 		"-pie", "--no-dynamic-linker", "-z", "norelro", "--build-id=none",
 		"--gc-sections", "-e", "0",
@@ -255,7 +313,7 @@ func link(work string, t target, exports []string, inputs ...string) (string, er
 		args = append(args, "--undefined="+name)
 	}
 	args = append(args, inputs...)
-	if err := run("", t.goarch+" link", "zig", args...); err != nil {
+	if err := run("", t.String()+" link", "zig", args...); err != nil {
 		return "", err
 	}
 	return linked, nil
@@ -311,7 +369,7 @@ func compilerRT(cacheDir string, t target, zigVersion string) (string, error) {
 	tmp := path + fmt.Sprintf(".%d.tmp", os.Getpid())
 	args := append([]string{"build-obj"}, compileFlags(t, "ReleaseFast", false)...)
 	args = append(args, "-fcompiler-rt", "-Mroot="+empty, "-femit-bin="+tmp)
-	if err := run("", t.goarch+" compiler-rt", "zig", args...); err != nil {
+	if err := run("", t.String()+" compiler-rt", "zig", args...); err != nil {
 		return "", err
 	}
 	return path, os.Rename(tmp, path)
@@ -323,26 +381,7 @@ func compilerRT(cacheDir string, t target, zigVersion string) (string, error) {
 func memoryFunctions(cacheDir string, t target, zigVersion string) (string, error) {
 	args := append([]string{"build-obj"}, compileFlags(t, "ReleaseFast", false)...)
 	args = append(args, "-fno-builtin")
-	h := sha256.New()
-	fmt.Fprintf(h, "%s\x00%s\x00%s", zigVersion, strings.Join(args, " "), memorySource)
-	name := fmt.Sprintf("memory-%s-%x", t.goarch, h.Sum(nil)[:8])
-	path := filepath.Join(cacheDir, name+".o")
-	if _, err := os.Stat(path); err == nil {
-		return path, nil
-	}
-	work, err := os.MkdirTemp(cacheDir, "memory-build-")
-	if err != nil {
-		return "", err
-	}
-	defer os.RemoveAll(work)
-	source, object := filepath.Join(work, "memory.zig"), filepath.Join(work, "memory.o")
-	if err := os.WriteFile(source, memorySource, 0o644); err != nil {
-		return "", err
-	}
-	if err := run("", t.goarch+" memory functions", "zig", append(args, "-Mroot="+source, "-femit-bin="+object)...); err != nil {
-		return "", err
-	}
-	return path, os.Rename(object, path)
+	return cachedObject(cacheDir, "memory", t, zigVersion, memorySource, args)
 }
 
 // compileAdapters compiles the adapters that exports need for t, and returns
@@ -354,7 +393,7 @@ func compileAdapters(work string, t target, exports []export) ([]string, error) 
 		if source == "" {
 			return nil
 		}
-		file := filepath.Join(work, t.goarch+"-"+name)
+		file := filepath.Join(work, t.file()+"-"+name)
 		if err := os.WriteFile(file, []byte(source), 0o644); err != nil {
 			return err
 		}
@@ -362,7 +401,7 @@ func compileAdapters(work string, t target, exports []export) ([]string, error) 
 		args = slices.Concat([]string{"build-obj"}, compileFlags(t, "ReleaseFast", false), args, []string{"-femit-bin=" + object})
 		args[slices.Index(args, "FILE")] = file
 		objects = append(objects, object)
-		return run("", t.goarch+" "+name, "zig", args...)
+		return run("", t.String()+" "+name, "zig", args...)
 	}
 	c, zig := adapterSources(exports)
 	if err := compile("adapters.c", c, "-cflags", "-std=c11", "-g0", "-Wall", "-Werror", "--", "FILE"); err != nil {
@@ -376,48 +415,38 @@ func compileAdapters(work string, t target, exports []export) ([]string, error) 
 
 // definedSymbols returns the functions and data an object defines.
 func definedSymbols(path string) (map[string]bool, error) {
-	f, err := elf.Open(path)
-	if err != nil {
-		return nil, err
-	}
-	defer f.Close()
-	symbols, err := f.Symbols()
+	symbols, err := readObject(path)
 	if err != nil {
 		return nil, err
 	}
 	defined := map[string]bool{}
 	for _, s := range symbols {
-		if s.Section != elf.SHN_UNDEF && elf.ST_BIND(s.Info) != elf.STB_LOCAL {
-			defined[s.Name] = true
+		if !s.undefined && !s.local {
+			defined[s.name] = true
 		}
 	}
 	return defined, nil
 }
 
 // objectSymbols returns an object's exported functions named with prefix, or
-// for streams and bulk input, and the symbols it references that nothing defines.
+// for streams and bulk input, and the symbols it references that nothing
+// defines.
 func objectSymbols(path, prefix string) (exports, undefined []string, err error) {
-	f, err := elf.Open(path)
-	if err != nil {
-		return nil, nil, err
-	}
-	defer f.Close()
-	symbols, err := f.Symbols()
+	symbols, err := readObject(path)
 	if err != nil {
 		return nil, nil, err
 	}
 	for _, s := range symbols {
-		bind, vis := elf.ST_BIND(s.Info), elf.ST_VISIBILITY(s.Other)
 		switch {
-		case s.Section == elf.SHN_UNDEF && s.Name != "" && bind != elf.STB_WEAK &&
-			// Linking an executable turns calls to it into direct
+		case s.undefined:
+			// Linking an executable turns calls to __tls_get_addr into direct
 			// thread-pointer accesses.
-			s.Name != "__tls_get_addr":
-			undefined = append(undefined, s.Name)
-		case s.Section != elf.SHN_UNDEF && elf.ST_TYPE(s.Info) == elf.STT_FUNC &&
-			bind == elf.STB_GLOBAL && vis == elf.STV_DEFAULT && (strings.HasPrefix(s.Name, prefix) || isRowSymbol(s.Name)):
+			if s.name != "" && !s.weak && s.name != "__tls_get_addr" {
+				undefined = append(undefined, s.name)
+			}
+		case s.function && s.exported && !s.weak && (strings.HasPrefix(s.name, prefix) || isRowSymbol(s.name)):
 			// `export fn`: compiler-rt's functions are weak and hidden.
-			exports = append(exports, s.Name)
+			exports = append(exports, s.name)
 		}
 	}
 	slices.Sort(exports)

@@ -38,7 +38,7 @@ func usedFeatures(images map[string]*image) features {
 	var f features
 	for _, img := range images {
 		f.threadLocals = f.threadLocals || img.threadLocals != nil
-		f.libc = f.libc || img.libcInit != 0
+		f.libc = f.libc || img.libcInit != 0 // Not for macOS's libSystem.
 		f.rows = f.rows || len(img.rowFuncs) > 0
 	}
 	return f

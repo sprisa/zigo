@@ -6,7 +6,7 @@ import (
 	"slices"
 )
 
-// An image's file ends with two tables, which would take up several times
+// An image's file ends with three tables, which would take up several times
 // more as Go source. They are packed as variable-length integers, mostly
 // differences from the entry before. zig/tables.go reads them.
 
@@ -23,6 +23,27 @@ func (img *image) packRelocs() ([]byte, error) {
 	}
 	return b, nil
 }
+
+// packImports packs the pointers to libSystem.
+func (img *image) packImports() []byte {
+	b := binary.AppendUvarint(nil, uint64(len(img.imports)))
+	var last uint32
+	for _, im := range img.imports {
+		b = binary.AppendUvarint(b, uint64(im.slot-last))
+		weak := uint64(0)
+		if im.weak {
+			weak = 1
+		}
+		b = binary.AppendUvarint(b, weak)
+		b = binary.AppendVarint(b, im.addend)
+		b = appendText(b, im.name)
+		last = im.slot
+	}
+	return b
+}
+
+// tableOffsets is where each table starts in an image's file.
+type tableOffsets struct{ relocs, imports, symbols int }
 
 // packSymbols packs the functions, files and lines.
 func (img *image) packSymbols() ([]byte, error) {

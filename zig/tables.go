@@ -2,8 +2,9 @@ package zig
 
 import "errors"
 
-// An image's file ends with two tables, packed as variable-length integers:
-// the pointers to relocate, and the symbols that name a panic's frames. The
+// An image's file ends with three tables, packed as variable-length integers:
+// the pointers to relocate, those to set to what the system's libraries have
+// for a name, and the symbols that name a panic's frames. The
 // zigo command writes them in tables.go at the root of its repository.
 
 var errMalformed = errors.New("zigo: malformed Zig library image")
@@ -39,6 +40,28 @@ func DecodeRelocs(table string) ([]uint32, error) {
 	return relocs, r.end()
 }
 
+// Import is a pointer to set to what the system's libraries have for a name,
+// plus Addend. It is at Offset from the image start. If Weak, it is 0 if they
+// do not have it.
+type Import struct {
+	Offset uint32
+	Weak   bool
+	Addend int32
+	Name   string
+}
+
+// DecodeImports unpacks a table of imports.
+func DecodeImports(table string) ([]Import, error) {
+	r := tableReader{rest: table}
+	imports := make([]Import, r.count(4))
+	var offset uint32
+	for i := range imports {
+		offset += r.uint32()
+		imports[i] = Import{Offset: offset, Weak: r.uint32() != 0, Addend: r.int32(), Name: r.text()}
+	}
+	return imports, r.end()
+}
+
 // DecodeSymbols unpacks a table of symbols.
 func DecodeSymbols(table string) (Symbols, error) {
 	r := tableReader{rest: table}
@@ -58,9 +81,7 @@ func DecodeSymbols(table string) (Symbols, error) {
 	for i := range s.Lines {
 		l.Offset += r.uint32()
 		l.File = r.uint32()
-		// Lines go both ways, so the sign is in the low bit.
-		d := r.uint32()
-		l.Line += d>>1 ^ -(d & 1)
+		l.Line += uint32(r.int32()) // Lines go both ways.
 		s.Lines[i] = l
 	}
 	return s, r.end()
@@ -88,6 +109,12 @@ func (r *tableReader) uint32() uint32 {
 	}
 	r.rest, r.bad = "", true
 	return 0
+}
+
+// int32 reads a signed number, whose sign is in the low bit.
+func (r *tableReader) int32() int32 {
+	d := r.uint32()
+	return int32(d>>1 ^ -(d & 1))
 }
 
 // count reads the number of entries that follow, each of at least size

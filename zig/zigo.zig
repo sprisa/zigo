@@ -80,11 +80,11 @@ fn onPanic(message: []const u8, first_trace_addr: ?usize) noreturn {
     raise(message);
 }
 
-// Without libc or Zig's program startup, nothing provides getauxval, which
-// std calls for the page size, CPU features and the vDSO. Go's loader copies
-// the process's values into zigo_auxv as (type, value) pairs, ending with
-// type 0; until then it holds a default page size.
-export var zigo_auxv: [layout.auxv_slots]usize = [_]usize{ 6, 4096 } ++ @as([layout.auxv_slots - 2]usize, @splat(0));
+// Without libc or Zig's program startup, nothing on Linux provides getauxval,
+// which std calls for the page size, CPU features and the vDSO. Go's loader
+// copies the process's values into zigo_auxv as (type, value) pairs, ending
+// with type 0; until then it holds a default page size.
+var zigo_auxv: [layout.auxv_slots]usize = [_]usize{ 6, 4096 } ++ @as([layout.auxv_slots - 2]usize, @splat(0));
 
 fn getauxval(kind: usize) callconv(.c) usize {
     var i: usize = 0;
@@ -95,11 +95,14 @@ fn getauxval(kind: usize) callconv(.c) usize {
 }
 
 comptime {
-    @export(&getauxval, .{ .name = "getauxval", .linkage = .weak, .visibility = .hidden });
+    if (builtin.os.tag == .linux) {
+        @export(&zigo_auxv, .{ .name = "zigo_auxv" });
+        @export(&getauxval, .{ .name = "getauxval", .linkage = .weak, .visibility = .hidden });
+    }
 }
 
 /// The panic record at the top of each Zig stack, which the call routine
-/// writes (call_linux_*.s) and Go reads (panic.go).
+/// writes (call_*.s) and Go reads (panic.go).
 pub const PanicInfo = extern struct {
     /// A frame record ending the frame-pointer chain: next = 0, return = 0.
     record: [2]usize,
@@ -108,6 +111,8 @@ pub const PanicInfo = extern struct {
     resume_pc: usize,
     go_lr: usize,
     go_fp: usize,
+    /// Go's goroutine, on arm64.
+    go_g: usize,
     message_len: usize,
     trace_len: usize,
     trace: [layout.panic_max_trace]usize,
@@ -121,6 +126,7 @@ comptime {
         .{ "resume_pc", layout.panic_resume_pc },
         .{ "go_lr", layout.panic_go_lr },
         .{ "go_fp", layout.panic_go_fp },
+        .{ "go_g", layout.panic_go_g },
         .{ "message_len", layout.panic_message_len },
         .{ "trace_len", layout.panic_trace_len },
         .{ "trace", layout.panic_trace },
@@ -176,12 +182,14 @@ fn resumeGo(info: *const PanicInfo) noreturn {
             \\ mov sp, x9
             \\ mov x29, x10
             \\ mov x30, x11
+            \\ mov x28, x13
             \\ br x12
             :
             : [sp] "{x9}" (info.go_sp),
               [fp] "{x10}" (info.go_fp),
               [lr] "{x11}" (info.go_lr),
               [pc] "{x12}" (info.resume_pc),
+              [g] "{x13}" (info.go_g),
               [r] "{x0}" (@as(usize, 0)),
               [p] "{x1}" (@as(usize, 1)),
             : .{ .memory = true }),

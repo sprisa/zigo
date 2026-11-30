@@ -19,7 +19,8 @@
 //
 // Programs stay a single static binary built with CGO_ENABLED=0.
 //
-// Supported platforms: linux/amd64 and linux/arm64. Elsewhere the generated
+// Supported platforms: Linux and macOS, on amd64 and arm64. Elsewhere, and
+// on those the library was not built for, the generated
 // wrappers compile, Library.Available reports false, and calls panic with
 // ErrUnsupported.
 package zig
@@ -42,9 +43,10 @@ var ErrUnsupported = fmt.Errorf("zigo: Zig libraries do not run on %s/%s yet: %w
 type Image struct {
 	// Data is the image's file: the contents of each segment's file-backed
 	// part, in order, then the tables. The pointers to relocate start at
-	// RelocsAt, and the symbols for Zig panics at SymbolsAt.
-	Data                string
-	RelocsAt, SymbolsAt uint32
+	// RelocsAt, those to the system's libraries at ImportsAt, and the symbols
+	// for Zig panics at SymbolsAt.
+	Data                           string
+	RelocsAt, ImportsAt, SymbolsAt uint32
 	// MemSize is the size of the library in memory.
 	MemSize uint64
 	// Segments lists the library's memory ranges and their permissions.
@@ -56,6 +58,9 @@ type Image struct {
 	// for a library linked with libc, or 0. The first runs once, the second
 	// once for each stack.
 	LibcInit, ThreadInit uint64
+	// Initializers are the offsets of functions to call first, on macOS. On
+	// Linux, LibcInit calls them.
+	Initializers []uint64
 	// ThreadLocals describes the library's threadlocal variables, or is nil.
 	ThreadLocals *ThreadLocals
 }
@@ -70,9 +75,11 @@ type Segment struct {
 
 // ThreadLocals describes a library's threadlocal variables: their initial
 // values are the image's FileSize bytes at Start, followed by zeros up to
-// MemSize.
+// MemSize. On macOS, there are VarsCount descriptions of variables at Vars,
+// and code uses those to find them.
 type ThreadLocals struct {
 	Start, FileSize, MemSize, Align uint64
+	Vars, VarsCount                 uint64
 }
 
 // Library is a Zig library, loaded on its first call.

@@ -17,7 +17,8 @@ var data string
 var Image = &zig.Image{
 	Data:         data,
 	RelocsAt:     493617,
-	SymbolsAt:    494052,
+	ImportsAt:    494052,
+	SymbolsAt:    494053,
 	MemSize:      501840,
 	AuxvOffset:   477296,
 	ThreadLocals: &zig.ThreadLocals{Start: 473200, FileSize: 0, MemSize: 13, Align: 8},
@@ -174,4 +175,11 @@ const (
 	Fn_zig_store_Shorts5 = 98336
 	Fn_zig_store_Tagged  = 98288
 	Fn_zig_sum           = 98240
+)
+
+// Whether this platform uses the fast path, for functions that only some do.
+const (
+	Fast_c_echo_Big    = true
+	Fast_c_late_Big    = true
+	Fast_zig_store_Big = true
 )

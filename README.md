@@ -2,7 +2,7 @@
 
 Call Zig from Go without cgo.
 
-zigo builds a Zig library into a memory image, generates Go functions for its exported functions, and loads the image when your program first calls it. Your program stays a single static binary built with `CGO_ENABLED=0`, and building it needs only Go: the generated files are committed. They have no dependencies, not even on zigo, so your library is portable too: [any program can use it](#portable-libraries).
+zigo builds a Zig library into a memory image, generates Go functions for its exported functions, and loads the image when your program first calls it. Your program stays a single binary built with `CGO_ENABLED=0`, which is static on Linux, and building it needs only Go: the generated files are committed. They have no dependencies, not even on zigo, so your library is portable too: [any program can use it](#portable-libraries).
 
 It also works with C, which Zig compiles, including C that needs libc: [sqlite](sqlite) is an SQLite package for Go, with a `database/sql` driver, that needs no cgo. In its [benchmarks](sqlite/README.md#benchmarks), it is usually faster than the other SQLite drivers tested, including those that use cgo.
 
@@ -37,7 +37,7 @@ comptime {
 for user, err := range lib.Users(users) {
 ```
 
-**Status:** experimental. Linux on amd64 and arm64 only. On other platforms the generated code compiles, and calls panic with an error that is `errors.ErrUnsupported`.
+**Status:** experimental. Linux and [macOS](#macos), on amd64 and arm64. On other platforms the generated code compiles, and calls panic with an error that is `errors.ErrUnsupported`.
 
 ## Requirements
 
@@ -57,14 +57,14 @@ Put the Zig source in a Go package directory, then add a `go:generate` line to o
 | File | Contents |
 | --- | --- |
 | `zigo.go` | A Go function for each exported function, and a list of those zigo skipped |
-| `__zigo__/zigo_linux_<arch>.zigo` | The image: the compiled library's code and data, as they are laid out in memory, and tables of its pointers, functions and source lines |
-| `__zigo__/zigo_linux_<arch>.go` | The image's layout and the exported functions' offsets |
-| `__zigo__/zigo_other.go` | Stubs for platforms zigo does not support yet |
+| `__zigo__/zigo_<os>_<arch>.zigo` | The image: the compiled library's code and data, as they are laid out in memory, and tables of its pointers, functions and source lines |
+| `__zigo__/zigo_<os>_<arch>.go` | The image's layout and the exported functions' offsets |
+| `__zigo__/zigo_other.go` | Stubs for platforms the library does not support |
 | `__zigo__/zig/` | The library's own copy of zigo's runtime, which loads the image and calls into it |
 
 `zigo.go` is the package's API, which your own code in the package can add to. `__zigo__` and `__zigo__/zig` are packages of their own. The go tool skips directories starting with `_` in patterns like `./...`, so it stays out of the way.
 
-The images are committed so that building your package needs only Go, as `go:embed` puts them into the binary. Without them, every build would need Zig, the way cgo needs a C compiler. Their size is the library's: about 15 KB for the basic example, 1.7 MB for SQLite, and 2.4 MB for libghostty-vt. They are reproducible: the same Zig version generates the same files on any machine.
+The images are committed so that building your package needs only Go, as `go:embed` puts them into the binary. Without them, every build would need Zig, the way cgo needs a C compiler. There is one for each platform, and a program only includes its own. Their size is the library's: up to 30 KB each for the basic example, 1.7 MB for SQLite, and 2.5 MB for libghostty-vt. They are reproducible: the same Zig version generates the same files on any machine. That includes those for macOS, which you can generate on Linux.
 
 Each package holds one zigo library. `zigoLib.Available()` reports whether the current platform supports it.
 
@@ -98,6 +98,7 @@ This is also how to use C: list its source files in `build.zig`, as [sqlite/lib]
 | `-lib` | `lib/*.a` | Build mode: the static library the build installs, as a pattern under its prefix |
 | `-stack` | `1M` | The size of the stacks the library runs on, such as `256K` or `8M`. They take up memory only as they are used. |
 | `-lc` | off | For single files: allow libc's C headers and `std.c`. Whether zigo links [libc](#libc) depends only on what the library uses. |
+| `-platforms` | all four | Comma-separated platforms to build for, such as `linux,darwin/arm64`. Use it for a library that does not support them all. |
 | `-add` | | Build mode: a Zig file to [add to the library](#adding-to-an-existing-library), such as one with streams |
 | `-D` | | Build mode: an option for `zig build`, such as `-D simd=false`. Repeatable. |
 | `-mode` | `auto` | How wrappers call Zig: `auto` uses the [fast path](#fast-calls) for functions zigo proves bounded, `regular` never does, `fast` always does |
@@ -111,22 +112,22 @@ Every generated Go file starts with the zigo and Zig versions that produced it, 
 
 A regular call tells Go's scheduler that the goroutine is busy outside Go, the way cgo and system calls do, so other goroutines and the garbage collector carry on during it. That handoff is most of a call's cost. A fast call skips it: the goroutine is pinned to its processor and runs Zig on that processor's stack, like a Go assembly function.
 
-| | Per call (Linux arm64) |
-| --- | --- |
-| zigo, fast | 6.1 ns |
-| cgo | 15 ns |
-| zigo, regular | 19 ns |
+| | Linux arm64 | macOS arm64 |
+| --- | --- | --- |
+| zigo, fast | 6.1 ns | 6.0 ns |
+| cgo | 15 ns | 15 ns |
+| zigo, regular | 19 ns | 19 ns |
 
-Those are for one goroutine. With 12 calling at once, on 16 cores, regular calls took 28–31 ns, and cgo's 23–27 ns.
+Those are for one goroutine. With 12 calling at once, on 16 cores, regular calls took 28–31 ns on Linux, and cgo's 23–27 ns.
 
 During a fast call the goroutine cannot be preempted, and a garbage collection waits for it to finish, so it suits only functions that return within microseconds and never block.
 
-By default (`-mode auto`), zigo decides by analyzing each function's machine code on every platform. It uses the fast path only for functions it proves bounded: nothing they can reach loops, recurses, makes a system call, calls or jumps through a pointer, or waits, and they can run at most 2,000 instructions, including in the functions they call. Code that jumps backward is not a loop unless it can repeat. A `switch` can use a jump table, if zigo can prove everywhere that it goes: it tracks what each register can hold, to find the table and how many entries it has. Anything the analysis cannot decode or does not recognize counts as unbounded, so it may miss bounded functions, but must never pass an unbounded one. Each generated call says which path it takes and why:
+By default (`-mode auto`), zigo decides by analyzing each function's machine code, for each platform. If only some platforms can use the fast path, the generated code chooses with a constant, which costs nothing. zigo uses the fast path only for functions it proves bounded: nothing they can reach loops, recurses, makes a system call, calls or jumps through a pointer, or waits, and they can run at most 2,000 instructions, including in the functions they call. Code that jumps backward is not a loop unless it can repeat. A `switch` can use a jump table, if zigo can prove everywhere that it goes: it tracks what each register can hold, to find the table and how many entries it has. Anything the analysis cannot decode or does not recognize counts as unbounded, so it may miss bounded functions, but must never pass an unbounded one. Each generated call says which path it takes and why:
 
 ```go
 func CountEntries(path string) int64 {
-	// Regular path: on amd64, it calls basic.countDir, which is unbounded: it
-	// makes a system call.
+	// Regular path: on linux/amd64, it calls basic.countDir, which is
+	// unbounded: it makes a system call.
 	zigoR := zigoLib.Call2(__zigo__.Fn_count_entries, ...)
 ```
 
@@ -134,7 +135,7 @@ The analysis is tested two ways: hand-assembled code exercising each of its rule
 
 Some functions look quick, but are not safe to pick. Many of SQLite's simplest ones, such as `sqlite3_changes`, can wait for a lock. Ghostty's `_new` and `_free` functions call the allocator they are given. Functions that read a string or a list take longer for longer ones.
 
-`-fast` forces the fast path for functions you know are short, and zigo warns about any it could not prove. Hand-written code can also choose per call: the Ghostty example writes small buffers through the fast path and large ones through the regular one. Libraries with `threadlocal` variables take the regular path for fast calls on amd64, where swapping the thread pointer means blocking signals.
+`-fast` forces the fast path for functions you know are short, and zigo warns about any it could not prove. Hand-written code can also choose per call: the Ghostty example writes small buffers through the fast path and large ones through the regular one. Libraries with `threadlocal` variables take the regular path for fast calls on Linux amd64, where swapping the thread pointer means blocking signals.
 
 ## Layout
 
@@ -153,7 +154,7 @@ That is because each library has its own copy of zigo's runtime. An image and it
 
 To upgrade a library to a new version of zigo, run `go generate` again.
 
-Copies cost little. Each has 35 KB of source for a typical library. Thread-locals add 12 KB, and streams 7 KB, but only to libraries that use them, as with the code for setting up libc. In a program, each adds 10–13 KB, and its library's calls have their own stacks.
+Copies cost little. Each has 42 KB of source for a typical library. Thread-locals add 16 KB, and streams 7 KB, but only to libraries that use them, as with the code for setting up libc. In a program, each adds 10–13 KB, and its library's calls have their own stacks.
 
 Since every library has its own types, what they have in common does not depend on them:
 
@@ -188,6 +189,7 @@ zigo skips functions it cannot call correctly, and lists them with the reason at
 - **A struct with bit-fields, its own alignment, SIMD vectors, or fields packed closer together than usual.** Pass a pointer to it.
 - **A union with pointers**, which Go's garbage collector would not see.
 - **A layout that depends on the platform.** Optimized builds do not always have the debug info to check this.
+- **On macOS arm64, a Zig `packed struct` of less than 64 bits that could be passed on the stack**, because there are many parameters. There, other structs of one integer are passed differently, and one whose field is called `bits` looks the same in Zig's debug info.
 - **A `va_list`**, which Go cannot make, or a 16, 80 or 128-bit float.
 
 Calls with floats, with structs, or that need more than 6 registers go through an adapter. This is a small function zigo generates and compiles, which takes the values in a way zigo can pass, and makes the real call. So a compiler applies each platform's rules for passing values, rather than zigo. Functions compiled by Zig have adapters in Zig, and others in C, because the two do not always agree. For example, on arm64, Zig 0.17 passes `struct { a: [2][2]f32 }` differently from what C's rules say. If a call only needs an adapter for its floats, it allocates nothing. Otherwise, it allocates one block of Go memory for its parameters and result. On an M4 Max, a call with a float took 11 ns, and one with a small struct 50 ns. [examples/byvalue](examples/byvalue) tests these with C and Zig.
@@ -275,7 +277,7 @@ A panic in the added file becomes a Go panic, but without the Zig functions on t
 
 Go runs Zig code inside its own process and threads, so the library has to fit in:
 
-- **[libc](#libc) works, within limits.** zigo links it only if the library needs it, and reports any function that nothing provides.
+- **[libc](#libc) works, within limits.** On Linux, zigo links it only if the library needs it, and reports any function that nothing provides. On macOS, it is the system's.
 - **No threads.** Get parallelism by calling Zig from several goroutines. libc's `pthread_create` fails with `ENOSYS`.
 - **`threadlocal` variables last for one call.** Each call starts with their initial values, so they work for per-thread caches and hints, such as `std.heap.smp_allocator`'s, but not for state that must outlast a call.
 - **No callbacks into Go.** Use batch or iterator-style APIs: Zig fills a buffer and returns, and Go calls again to continue. For many rows, [streams](#streams-and-bulk-input) do that for you.
@@ -284,7 +286,22 @@ Go runs Zig code inside its own process and threads, so the library has to fit i
 
 zigo installs its own panic handler and `std_options` in the root module it builds, so library code needs nothing special. Import `zigo` only for `zigo.String`, `zigo.Slice`, and streams.
 
+## macOS
+
+zigo supports macOS 13 and later, on Apple silicon and Intel. Most libraries need no changes. Some things differ from Linux:
+
+- **The system's libSystem is libc.** Every macOS program uses it, even without cgo, so binaries are not fully static. zigo finds the functions that a library uses when it loads it. If that version of macOS does not have one, the first call panics with its name. Libraries cannot use other system libraries or frameworks.
+- **Libraries must use libSystem for system calls.** Zig compiles code that uses `std.os.linux` for macOS without an error, but its system calls would be different ones there. zigo reports an error if a library makes system calls itself. Use `std.c`, C functions, or other parts of `std`.
+- **Programs with the hardened runtime**, which Apple requires to notarize them, need the entitlement `com.apple.security.cs.allow-unsigned-executable-memory`. zigo loads code into memory, which is not signed. Without it, on Apple silicon, macOS kills the program at its first call. The program cannot catch this or print an error: the crash report says `Code Signature Invalid`. `com.apple.security.cs.allow-jit` is not enough. Programs that `go build` makes do not use the hardened runtime. This has not been tested on Intel Macs.
+- **C code's environment is the one the program started with.** Without cgo, `os.Setenv` does not change it.
+- **Nothing can start threads**, as on Linux. That includes `pthread_create`, but zigo does not check for other ways, such as Grand Central Dispatch. Code must not use them.
+- **Overflowing a Zig stack crashes with `SIGBUS`**, rather than `SIGSEGV`.
+
+If a library does not support macOS, use `-platforms linux`. On macOS, its package still compiles, and `zigoLib.Available()` returns false.
+
 ## libc
+
+This section is about libc on Linux. On macOS, libSystem is libc. There, zigo also turns `abort`, `exit` and failed `assert`s into Go panics, makes `pthread_create` fail, and stops if C code uses the functions that would break Go's runtime.
 
 After compiling a library, zigo checks whether it uses functions that nothing in it provides. If so, zigo links the parts it needs of musl, a libc whose source comes with Zig. The program is still one static binary, and building it still needs only Go. [sqlite](sqlite) uses libc for 66 functions, and libghostty-vt, with SIMD off, for none.
 
@@ -307,7 +324,7 @@ musl is under the MIT license, whose notice programs that include it must carry.
 
 ## Memory functions
 
-Zig 0.17's `memcmp`, `bcmp`, `strlen`, `memchr`, `strcspn` and `strspn` work a byte at a time, and its `strcspn` first measures the whole string, so searching a long string for each match takes quadratic time. zigo links its own versions instead, from [zig/memory.zig](zig/memory.zig), into every library that uses them, with or without libc. They compare or search up to 16 bytes at a time, with instructions every amd64 and arm64 CPU has. If your library defines one of these functions itself, its own version is used.
+On Linux, Zig 0.17's `memcmp`, `bcmp`, `strlen`, `memchr`, `strcspn` and `strspn` work a byte at a time, and its `strcspn` first measures the whole string, so searching a long string for each match takes quadratic time. zigo links its own versions instead, from [zig/memory.zig](zig/memory.zig), into every Linux library that uses them, with or without libc. On macOS, libraries use libSystem's, which are already fast. They compare or search up to 16 bytes at a time, with instructions every amd64 and arm64 CPU has. If your library defines one of these functions itself, its own version is used.
 
 ## Panics
 
@@ -322,7 +339,7 @@ panic: zig: index out of bounds: index 5, len 3
 
 goroutine 1 [running]:
 github.com/sprisa/zigo/examples/basic/__zigo__/zig.(*Library).call(0x18bc98, 0x11c74, 0x5, 0x0, 0x0, 0x0, 0x0, 0x0)
-	/src/examples/basic/__zigo__/zig/call_linux.go:42 +0x164
+	/src/examples/basic/__zigo__/zig/call_native.go:42 +0x164
 github.com/sprisa/zigo/examples/basic/__zigo__/zig.(*Library).Call1(...)
 	/src/examples/basic/__zigo__/zig/call.go:13
 github.com/sprisa/zigo/examples/basic.Lookup(...)
@@ -359,7 +376,9 @@ zigo splits the job into two parts.
 
 **Building, with Zig.** zigo compiles the library for each platform and links it with Zig's bundled linker into a position-independent executable that needs no interpreter. Linking resolves every address except the absolute pointers stored in data, such as vtables, which the linker lists for later. zigo packs the memory image, that list, and tables of function names and source lines into one file, and generates the Go code that uses it, including a copy of the runtime.
 
-**Running, with Go's runtime.** On the first call, zigo maps memory, copies the image in, adds the load address to each absolute pointer, and makes the code executable, the way a dynamic loader would. Each call then:
+For macOS, Zig's own linker makes a Mach-O dynamic library, and zigo turns it into the same kind of image. Its pointers to libSystem become another table in the file. Its debug info is in the object files it was linked from, so zigo works out where the linker moved each function.
+
+**Running, with Go's runtime.** On the first call, zigo maps memory, copies the image in, adds the load address to each absolute pointer, and makes the code executable, the way a dynamic loader would. On macOS, it also sets the pointers to libSystem, which it finds with `dlsym`. Each call then:
 
 1. Takes a Zig stack, of 1 MiB unless `-stack` says otherwise, from a pool, which keeps a spare one for each processor so that parallel calls do not contend. The stacks are mapped outside Go's heap, with a guard region below each. Each is in a slot aligned to its size, 2 MiB for a 1 MiB stack, so code running on a stack can find its end from the stack pointer.
 2. Calls `runtime.entersyscall`, the hook Go uses around its own system calls, so the scheduler and garbage collector carry on while Zig runs.
@@ -368,11 +387,11 @@ zigo splits the job into two parts.
 
 On a panic, zigo's handler finds the panic record from the stack pointer, saves the message and the return addresses it finds by following frame pointers, restores Go's registers and jumps back into the call routine, which returns to Go with a panic flag set. Go then panics with the decoded message and stack.
 
-Signals are not blocked during calls. Go's signal handler needs to find the current goroutine: on amd64 it reads the per-thread data the FS register points to, which Zig code without `threadlocal` variables never touches, and on arm64 it reads register x28, which zigo builds Zig never to use.
+Signals are not blocked during calls. Go's signal handler needs to find the current goroutine: on amd64 it reads the per-thread data the FS register points to, which Zig code without `threadlocal` variables never touches, and on arm64 it reads register x28, which zigo builds Zig never to use. On macOS, the handler always finds the goroutine through the thread pointer, so libSystem can use x28. After a panic, zigo restores it.
 
-**CPU features.** Zig's standard library reads the page size, CPU features and the vDSO through `getauxval`, which libc would provide. zigo provides it from the Go process's own values, so code that picks an implementation by CPU feature sees the real ones, and clocks are read through the vDSO without a system call. Values that point into the Go binary, such as its program headers, are left out.
+**CPU features.** On Linux, Zig's standard library reads the page size, CPU features and the vDSO through `getauxval`, which libc would provide. zigo provides it from the Go process's own values, so code that picks an implementation by CPU feature sees the real ones, and clocks are read through the vDSO without a system call. Values that point into the Go binary, such as its program headers, are left out.
 
-**Thread-locals.** A library with `threadlocal` variables needs the thread pointer, the register (FS on amd64, TPIDR_EL0 on arm64) through which each thread finds its own copy of them, and which Go's runtime also uses. For each call, zigo sets up a fresh block with the variables' initial values at the top of the Zig stack, and the call routine points the thread pointer at it, restoring Go's afterwards, panic or not. Go's signal handler reads the thread pointer on amd64, and on arm64 in programs that use cgo, so there zigo blocks signals during the call, which costs two system calls.
+**Thread-locals.** On Linux, a library with `threadlocal` variables needs the thread pointer, the register (FS on amd64, TPIDR_EL0 on arm64) through which each thread finds its own copy of them, and which Go's runtime also uses. For each call, zigo sets up a fresh block with the variables' initial values at the top of the Zig stack, and the call routine points the thread pointer at it, restoring Go's afterwards, panic or not. Go's signal handler reads the thread pointer on amd64, and on arm64 in programs that use cgo, so there zigo blocks signals during the call, which costs two system calls. On macOS, code finds these variables by calling a function, so zigo provides one that finds the block from the stack pointer. Calls leave the thread pointer and signals alone, so thread-locals only add about 2 ns to a call.
 
 ## Performance
 
@@ -407,10 +426,10 @@ zigo reports each build's time and peak memory, and `-stats` writes them per ste
 | --- | --- | --- |
 | basic | 15 s, 431 MiB (builds compiler-rt once) | 0.7 s |
 | libc | 16 s, 347 MiB (builds libc once, with compiler-rt already built) | 0.8 s |
-| ghostty | 144 s, 1.2 GiB (downloads and builds Ghostty three times) | 1.7 s |
+| ghostty | 188 s, 1.6 GiB on Linux (downloads and builds Ghostty five times) | 3.5 s |
 | portable | 15 s, 345 MiB (builds libc once for its larger stacks, with compiler-rt already built) | 0.6 s |
 | byvalue | 17 s, 399 MiB on macOS; 66 s, 1.7 GiB on Linux | 1.5 s |
-| [sqlite](sqlite) | 41 s, 1 GiB on macOS; 68 s, 1.7 GiB on Linux (builds SQLite three times) | 1.3 s |
+| [sqlite](sqlite) | 70 s, 1 GiB on macOS (builds SQLite five times) | 1.3 s |
 
 Zig's cache does most of the work on later runs. zigo keeps compiler-rt, libc and its own Zig sources in its directory under the user cache directory, so Zig can reuse them.
 
@@ -418,7 +437,7 @@ Memory use is close to cgo's. Zig's stacks are not part of Go's heap, so they do
 
 ## Caveats
 
-- zigo's runtime links to Go runtime internals: `runtime.entersyscall`, `runtime.exitsyscall`, `runtime.procPin`, `runtime.procUnpin` and `runtime.getAuxv`, and on arm64, for libraries with thread-locals, `runtime.iscgo`. They are not a public API, but widely used packages such as gvisor and purego depend on them, and the Go team has promised not to change them ([go.dev/issue/67401](https://go.dev/issue/67401)). A future Go release could still need a zigo update, and libraries generated again with it.
+- zigo's runtime links to Go runtime internals: `runtime.entersyscall`, `runtime.exitsyscall`, `runtime.procPin`, `runtime.procUnpin`, on Linux `runtime.getAuxv`, and on Linux arm64, for libraries with thread-locals, `runtime.iscgo`. They are not a public API, but widely used packages such as gvisor and purego depend on them, and the Go team has promised not to change them ([go.dev/issue/67401](https://go.dev/issue/67401)). A future Go release could still need a zigo update, and libraries generated again with it.
 - The call routines are hand-written assembly, one per architecture.
 - Tested with Zig 0.17.1 and Go 1.26–1.27.
 
@@ -444,12 +463,13 @@ go test ./...                # also regenerates every example and checks it is u
 (cd sqlite/lib && go generate) && (cd sqlite && go test ./...)   # SQLite, a module of its own
 ```
 
-Each example is also a test suite: its tests call the Zig library and check the results, the Go runtime's behavior during calls, and panics. `TestExamplesUpToDate` regenerates every example, and SQLite, the way its `go:generate` line does and compares the output with the committed files, so a change to the generator shows up as a diff. CI runs everything on amd64 and arm64 Linux, without cgo and with the race detector, and checks on macOS that the stubs compile.
+Each example is also a test suite: its tests call the Zig library and check the results, the Go runtime's behavior during calls, and panics. `TestExamplesUpToDate` regenerates every example, and SQLite, the way its `go:generate` line does and compares the output with the committed files, so a change to the generator shows up as a diff. CI runs everything on amd64 and arm64 Linux, without cgo and with the race detector, and runs the tests that call Zig on macOS too, on arm64 and, with Rosetta, amd64.
 
-The tests that call Zig skip on unsupported platforms. On macOS, run them in a Linux container:
+The tests that call Zig skip on unsupported platforms. They run on macOS and Linux. On macOS, run the Linux ones in a container, and those for Intel Macs with Rosetta:
 
 ```sh
 docker run --rm -v "$PWD":/src -w /src golang:1.27 go test ./...
+GOARCH=amd64 CGO_ENABLED=0 go test ./examples/...
 ```
 
 ## License

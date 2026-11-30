@@ -66,8 +66,14 @@ func TestBasics(t *testing.T) {
 	if n := Format(buf, &number); string(buf[:max(n, 0)]) != "3.142|ok|42|1099511627776" {
 		t.Errorf("snprintf wrote %q", buf[:max(n, 0)])
 	}
-	if n := Env(cString("ZIGO_LIBC_TEST"), buf); string(buf[:max(n, 0)]) != "from Go" {
-		t.Errorf("getenv returned %d, %q", n, buf[:max(n, 0)])
+	// On macOS, libSystem has the environment the program started with.
+	name, want := "ZIGO_LIBC_TEST", "from Go"
+	if runtime.GOOS == "darwin" {
+		name, want = "HOME", os.Getenv("HOME")
+		buf = make([]byte, len(want)+1)
+	}
+	if n := Env(cString(name), buf); string(buf[:max(n, 0)]) != want {
+		t.Errorf("getenv returned %d, %q, want %q", n, buf[:max(n, 0)], want)
 	}
 	if n := Env(cString("ZIGO_LIBC_UNSET"), buf); n != -1 {
 		t.Errorf("getenv of an unset variable returned %d", n)
@@ -155,8 +161,7 @@ func TestStreamLocking(t *testing.T) {
 // Threads that libc started would run outside Go's control.
 func TestThreadsRefused(t *testing.T) {
 	requireZig(t)
-	const enosys = 38
-	if got := StartThread(); got != enosys {
+	if got := StartThread(); got != Enosys() {
 		t.Errorf("pthread_create returned %d, want ENOSYS", got)
 	}
 	if !ThreadIdMatches() {

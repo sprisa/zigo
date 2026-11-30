@@ -538,30 +538,23 @@ func fastPath(exports []export, images map[string]*image, mode string, patterns 
 	var warnings []string
 	for i := range exports {
 		e := &exports[i]
-		e.bounded, e.unboundedReason = true, ""
-		for _, t := range targets {
-			img := images[t.goarch]
-			addr := exportAddr(img, e.name)
-			if v := img.verdicts[addr]; !v.bounded {
-				e.bounded = false
-				e.unboundedReason = fmt.Sprintf("on %s, %s", t.goarch, v.reason)
-				break
-			}
-		}
-		forced := slices.ContainsFunc(patterns, func(p string) bool { return matchName(p, e.name) })
-		switch {
-		case e.rows != nil:
+		e.bounded, e.unboundedReason, e.fastOn = true, "", map[string]bool{}
+		if e.rows != nil {
 			// A batch is too long for a fast call, and has few calls to save.
-			e.fast = false
+			e.bounded = false
 			continue
-		case mode == "fast":
-			e.fast = true
-		case mode == "auto":
-			e.fast = e.bounded || forced
-		default:
-			e.fast = forced
 		}
-		if e.fast && !e.bounded {
+		forced := mode == "fast" || slices.ContainsFunc(patterns, func(p string) bool { return matchName(p, e.name) })
+		for _, t := range builtTargets(images) {
+			img := images[t.String()]
+			v := img.verdicts[exportAddr(img, e.name)]
+			if !v.bounded && e.bounded {
+				e.bounded = false
+				e.unboundedReason = fmt.Sprintf("on %s, %s", t, v.reason)
+			}
+			e.fastOn[t.String()] = forced || mode == "auto" && v.bounded
+		}
+		if forced && !e.bounded {
 			warnings = append(warnings, fmt.Sprintf("%s uses the fast path but is not proven bounded: %s", e.name, e.unboundedReason))
 		}
 	}

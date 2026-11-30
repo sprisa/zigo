@@ -13,6 +13,7 @@
 const std = @import("std");
 const zigo = @import("zigo");
 const linux = std.os.linux;
+const on_linux = @import("builtin").os.tag == .linux;
 
 const Pair = extern struct { a: u64, b: u64 };
 
@@ -163,13 +164,19 @@ export fn unbounded_memset(dst: zigo.Bytes, v: u8) void {
     @memset(dst.slice(), v);
 }
 
+/// On macOS, libSystem makes system calls.
+fn getpid() u64 {
+    return if (on_linux) linux.syscall0(.getpid) else @intCast(std.c.getpid());
+}
+
 export fn unbounded_syscall() u64 {
-    return @intCast(linux.getpid());
+    return getpid();
 }
 
 export fn unbounded_sleep(ns: u64) void {
-    const ts: linux.timespec = .{ .sec = @intCast(ns / std.time.ns_per_s), .nsec = @intCast(ns % std.time.ns_per_s) };
-    _ = linux.nanosleep(&ts, null);
+    const system = if (on_linux) linux else std.c;
+    const ts: system.timespec = .{ .sec = @intCast(ns / std.time.ns_per_s), .nsec = @intCast(ns % std.time.ns_per_s) };
+    _ = system.nanosleep(&ts, null);
 }
 
 export fn unbounded_fn_pointer(f: *const fn (u64) callconv(.c) u64, x: u64) u64 {
@@ -196,17 +203,25 @@ var lock_state: u32 = 0;
 var counter: u64 = 0;
 
 /// A lock that waits in the kernel, through the futex system call, like
-/// std.Io.Mutex.
+/// std.Io.Mutex, or macOS's version of it.
 export fn unbounded_futex_lock() u64 {
     const FUTEX_WAIT_PRIVATE = 128;
     const FUTEX_WAKE_PRIVATE = 129;
     while (@cmpxchgWeak(u32, &lock_state, 0, 1, .acquire, .monotonic) != null) {
-        _ = linux.syscall4(.futex, @intFromPtr(&lock_state), FUTEX_WAIT_PRIVATE, 1, 0);
+        if (on_linux) {
+            _ = linux.syscall4(.futex, @intFromPtr(&lock_state), FUTEX_WAIT_PRIVATE, 1, 0);
+        } else {
+            _ = std.c.__ulock_wait(.{ .op = .COMPARE_AND_WAIT }, &lock_state, 1, 0);
+        }
     }
     counter += 1;
     const v = counter;
     @atomicStore(u32, &lock_state, 0, .release);
-    _ = linux.syscall3(.futex, @intFromPtr(&lock_state), FUTEX_WAKE_PRIVATE, 1);
+    if (on_linux) {
+        _ = linux.syscall3(.futex, @intFromPtr(&lock_state), FUTEX_WAKE_PRIVATE, 1);
+    } else {
+        _ = std.c.__ulock_wake(.{ .op = .COMPARE_AND_WAIT }, &lock_state, 0);
+    }
     return v;
 }
 
@@ -319,7 +334,7 @@ export fn unbounded_switch_syscall(x: u32, a: u64) u64 {
         0 => a +% 3,
         1 => a *% 5,
         2 => a ^ 0x55,
-        3 => linux.syscall0(.getpid),
+        3 => getpid(),
         4 => ~a,
         5 => a -% 9,
         else => 0,

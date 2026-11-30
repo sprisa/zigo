@@ -11,7 +11,7 @@ import (
 
 func TestReadRowFunc(t *testing.T) {
 	schema := func(parts ...string) string { return strings.Join(parts, "\x00") + "\x00" }
-	good := []string{"stream", "users", "lib.Users", "lib.User", "true", "64", "32", "32",
+	good := []string{"stream", "users", "lib.Users", "lib.User", "true", "64", "32", "32", "3",
 		"ok", "bool", "0", "id", "int64", "8", "name", "string", "16"}
 	f, err := readRowFunc(schema(good...))
 	if err != nil {
@@ -32,9 +32,11 @@ func TestReadRowFunc(t *testing.T) {
 		{5, "x", "malformed"},
 		{5, "-1", "malformed"},
 		{7, "40", "a row has 40 bytes, but 32 in Go"},
-		{9, "complex128", `unknown type "complex128"`},
-		{13, "4", "field id is at offset 4, but at 8 in Go"},
-		{13, "\x00", "malformed"},
+		{8, "0", "malformed"},
+		{8, "4", "malformed"},
+		{8, "99", "malformed"},
+		{10, "complex128", `unknown type "complex128"`},
+		{14, "4", "field id is at offset 4, but at 8 in Go"},
 	} {
 		parts := append([]string(nil), good...)
 		parts[c.change] = c.to
@@ -43,11 +45,13 @@ func TestReadRowFunc(t *testing.T) {
 		}
 	}
 	for n := range len(good) {
-		if n < 11 || (n-8)%3 != 0 {
-			if f, err := readRowFunc(schema(good[:n]...)); err == nil {
-				t.Errorf("read %d parts as %s", n, f.shape())
-			}
+		if f, err := readRowFunc(schema(good[:n]...)); err == nil {
+			t.Errorf("read %d parts as %s", n, f.shape())
 		}
+	}
+	// Mach-O symbols have no size, so other data can follow it.
+	if f, err := readRowFunc(schema(good...) + "other\x00data"); err != nil || len(f.row.fields) != 3 {
+		t.Errorf("with other data after it: %v", err)
 	}
 }
 
@@ -186,12 +190,12 @@ func TestRowSchemaNotInImage(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, tg := range targets {
-		img := lib.images[tg.goarch]
+		img := lib.images[tg.String()]
 		if len(img.rowFuncs) != 9 {
-			t.Errorf("%s: found %d streams and bulk input functions", tg.goarch, len(img.rowFuncs))
+			t.Errorf("%s: found %d streams and bulk input functions", tg, len(img.rowFuncs))
 		}
 		if strings.Contains(string(img.data), "stream\x00parse\x00") {
-			t.Errorf("%s: the image has a stream's description", tg.goarch)
+			t.Errorf("%s: the image has a stream's description", tg)
 		}
 	}
 }

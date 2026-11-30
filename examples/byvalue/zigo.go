@@ -8,7 +8,7 @@
 //   - skip_bits: parameter v: struct Bits by value: its field a is a bit-field; pass a pointer
 //   - skip_long_double: result: floating-point long double of 16 bytes is not supported; pass it through a pointer
 //   - skip_packed: parameter v: struct PackedC by value: its field b is at byte 1, rather than 4 as in a normal C struct; pass a pointer
-//   - skip_platform: its parameters or result are different on amd64
+//   - skip_platform: its parameters or result are different on linux/amd64
 //   - skip_pointer_union: parameter v: union Pointer by value: Go's garbage collector would not see the pointer in its field p; pass a pointer
 //   - skip_va_list: parameter v: a C va_list, which Go cannot make; use a function that takes its values another way
 //   - skip_vector: parameter v: type [4]float is not supported; pass a pointer
@@ -471,7 +471,23 @@ func CDouble(a float64) float64 {
 
 // CEchoBig calls the Zig function c_echo_Big.
 func CEchoBig(a int32, v Big, b float64) Big {
-	// Fast path: zigo proved it bounded.
+	// Fast path where zigo proved it bounded, and regular path elsewhere: on
+	// darwin/amd64, it repeats a string instruction, a loop.
+	if __zigo__.Fast_c_echo_Big {
+		zigoArgs := &struct {
+			a0 int32
+			a1 Big
+			a2 float64
+			r  Big
+		}{
+			a0: a,
+			a1: v,
+			a2: b,
+		}
+		zigoLib.Fast1(__zigo__.Fn_c_echo_Big, zig.Ptr(unsafe.Pointer(zigoArgs)))
+		runtime.KeepAlive(zigoArgs)
+		return zigoArgs.r
+	}
 	zigoArgs := &struct {
 		a0 int32
 		a1 Big
@@ -482,7 +498,7 @@ func CEchoBig(a int32, v Big, b float64) Big {
 		a1: v,
 		a2: b,
 	}
-	zigoLib.Fast1(__zigo__.Fn_c_echo_Big, zig.Ptr(unsafe.Pointer(zigoArgs)))
+	zigoLib.Call1(__zigo__.Fn_c_echo_Big, zig.Ptr(unsafe.Pointer(zigoArgs)))
 	runtime.KeepAlive(zigoArgs)
 	return zigoArgs.r
 }
@@ -987,7 +1003,57 @@ func CFloat(a float32) float32 {
 
 // CLateBig calls the Zig function c_late_Big.
 func CLateBig(a int64, b int8, c int64, d int64, e int64, f int64, g int64, h int64, i float64, j float32, k float64, l float64, m float64, n float64, o float64, p float64, v Big, q int16, w Big, r float32) Big {
-	// Fast path: zigo proved it bounded.
+	// Fast path where zigo proved it bounded, and regular path elsewhere: on
+	// darwin/amd64, it repeats a string instruction, a loop.
+	if __zigo__.Fast_c_late_Big {
+		zigoArgs := &struct {
+			a0  int64
+			a1  int8
+			a2  int64
+			a3  int64
+			a4  int64
+			a5  int64
+			a6  int64
+			a7  int64
+			a8  float64
+			a9  float32
+			a10 float64
+			a11 float64
+			a12 float64
+			a13 float64
+			a14 float64
+			a15 float64
+			a16 Big
+			a17 int16
+			a18 Big
+			a19 float32
+			r   Big
+		}{
+			a0:  a,
+			a1:  b,
+			a2:  c,
+			a3:  d,
+			a4:  e,
+			a5:  f,
+			a6:  g,
+			a7:  h,
+			a8:  i,
+			a9:  j,
+			a10: k,
+			a11: l,
+			a12: m,
+			a13: n,
+			a14: o,
+			a15: p,
+			a16: v,
+			a17: q,
+			a18: w,
+			a19: r,
+		}
+		zigoLib.Fast1(__zigo__.Fn_c_late_Big, zig.Ptr(unsafe.Pointer(zigoArgs)))
+		runtime.KeepAlive(zigoArgs)
+		return zigoArgs.r
+	}
 	zigoArgs := &struct {
 		a0  int64
 		a1  int8
@@ -1032,7 +1098,7 @@ func CLateBig(a int64, b int8, c int64, d int64, e int64, f int64, g int64, h in
 		a18: w,
 		a19: r,
 	}
-	zigoLib.Fast1(__zigo__.Fn_c_late_Big, zig.Ptr(unsafe.Pointer(zigoArgs)))
+	zigoLib.Call1(__zigo__.Fn_c_late_Big, zig.Ptr(unsafe.Pointer(zigoArgs)))
 	runtime.KeepAlive(zigoArgs)
 	return zigoArgs.r
 }
@@ -2600,7 +2666,8 @@ func CStore(to *float64, v float64) {
 
 // CSum calls the Zig function c_sum.
 func CSum(a Data, b Data) int64 {
-	// Regular path: on amd64, it calls c_sum, which is unbounded: it loops.
+	// Regular path: on linux/amd64, it calls c_sum, which is unbounded: it
+	// loops.
 	zigoArgs := &struct {
 		a0 Data
 		a1 Data
@@ -4156,7 +4223,26 @@ func ZigLateTagged(a int64, b int8, c int64, d int64, e int64, f int64, g int64,
 
 // ZigStoreBig calls the Zig function zig_store_Big.
 func ZigStoreBig(to unsafe.Pointer, v ZBig, q int16, w ZBig, r float64) {
-	// Fast path: zigo proved it bounded.
+	// Fast path where zigo proved it bounded, and regular path elsewhere: on
+	// darwin/amd64, it repeats a string instruction, a loop.
+	if __zigo__.Fast_zig_store_Big {
+		zigoArgs := &struct {
+			a0 unsafe.Pointer
+			a1 ZBig
+			a2 int16
+			a3 ZBig
+			a4 float64
+		}{
+			a0: to,
+			a1: v,
+			a2: q,
+			a3: w,
+			a4: r,
+		}
+		zigoLib.Fast1(__zigo__.Fn_zig_store_Big, zig.Ptr(unsafe.Pointer(zigoArgs)))
+		runtime.KeepAlive(zigoArgs)
+		return
+	}
 	zigoArgs := &struct {
 		a0 unsafe.Pointer
 		a1 ZBig
@@ -4170,7 +4256,7 @@ func ZigStoreBig(to unsafe.Pointer, v ZBig, q int16, w ZBig, r float64) {
 		a3: w,
 		a4: r,
 	}
-	zigoLib.Fast1(__zigo__.Fn_zig_store_Big, zig.Ptr(unsafe.Pointer(zigoArgs)))
+	zigoLib.Call1(__zigo__.Fn_zig_store_Big, zig.Ptr(unsafe.Pointer(zigoArgs)))
 	runtime.KeepAlive(zigoArgs)
 }
 
@@ -4723,7 +4809,7 @@ func ZigStoreTagged(to unsafe.Pointer, v ZTagged, q int16, w ZTagged, r float64)
 
 // ZigSum calls the Zig function zig_sum.
 func ZigSum(a ZData, b ZData) int64 {
-	// Regular path: on amd64, it calls z.zig_sum, which is unbounded: it
+	// Regular path: on linux/amd64, it calls z.zig_sum, which is unbounded: it
 	// loops.
 	zigoArgs := &struct {
 		a0 ZData

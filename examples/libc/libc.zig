@@ -1,7 +1,9 @@
-//! Uses libc from Zig. zigo notices that the library needs libc, and links
-//! Zig's copy of musl, adapted to run inside a Go process: see libc.go at
-//! the root of the repository. These functions check that it works there.
+//! Uses libc from Zig. On Linux, zigo notices that the library needs libc,
+//! and links Zig's copy of musl, adapted to run inside a Go process: see
+//! libc.go at the root of the repository. On macOS, it is libSystem. These
+//! functions check that they work there.
 const std = @import("std");
+const on_linux = @import("builtin").os.tag == .linux;
 const zigo = @import("zigo");
 const c = std.c;
 
@@ -13,14 +15,17 @@ extern fn qsort(base: *anyopaque, count: usize, size: usize, compare: *const fn 
 extern fn abort() noreturn;
 extern fn exit(code: c_int) noreturn;
 extern fn raise(signal: c_int) c_int;
-extern fn gettid() c_int;
+// What C's assert calls, on Linux and on macOS.
 extern fn __assert_fail(expr: [*:0]const u8, file: [*:0]const u8, line: c_int, func: [*:0]const u8) noreturn;
+extern fn __assert_rtn(func: [*:0]const u8, file: [*:0]const u8, line: c_int, expr: [*:0]const u8) noreturn;
 
 extern fn malloc(size: usize) ?[*]u8;
 extern fn calloc(count: usize, size: usize) ?[*]u8;
 extern fn realloc(ptr: ?*anyopaque, size: usize) ?[*]u8;
 extern fn free(ptr: ?*anyopaque) void;
-extern fn malloc_usable_size(ptr: ?*anyopaque) usize;
+const usableSize = @extern(*const fn (ptr: ?*anyopaque) callconv(.c) usize, .{
+    .name = if (on_linux) "malloc_usable_size" else "malloc_size",
+});
 extern fn posix_memalign(result: *?*anyopaque, alignment: usize, size: usize) c_int;
 
 const FILE = opaque {};
@@ -29,9 +34,11 @@ extern fn fprintf(f: *FILE, format: [*:0]const u8, ...) c_int;
 extern fn fclose(f: *FILE) c_int;
 
 extern fn pthread_create(thread: *usize, attr: ?*const anyopaque, start: *const fn (?*anyopaque) callconv(.c) ?*anyopaque, arg: ?*anyopaque) c_int;
-extern fn pthread_key_create(key: *c_uint, destructor: ?*const anyopaque) c_int;
-extern fn pthread_setspecific(key: c_uint, value: ?*const anyopaque) c_int;
-extern fn pthread_getspecific(key: c_uint) ?*anyopaque;
+const Key = c.pthread_key_t;
+extern fn pthread_key_create(key: *Key, destructor: ?*const anyopaque) c_int;
+extern fn pthread_key_delete(key: Key) c_int;
+extern fn pthread_setspecific(key: Key, value: ?*const anyopaque) c_int;
+extern fn pthread_getspecific(key: Key) ?*anyopaque;
 
 // Set by a constructor, which must run before the first call.
 var constructed: bool = false;
@@ -40,7 +47,7 @@ fn construct() callconv(.c) void {
     constructed = true;
 }
 
-export const constructor: *const fn () callconv(.c) void linksection(".init_array") = &construct;
+export const constructor: *const fn () callconv(.c) void linksection(if (on_linux) ".init_array" else "__DATA,__mod_init_func,mod_init_funcs") = &construct;
 
 export fn constructor_ran() bool {
     return constructed;
@@ -71,13 +78,15 @@ export fn open_errno() c_int {
 
 /// Sets errno to value, then checks it count times while sleeping. Returns
 /// any other value it finds, or 0. A signal that interrupts the sleep sets
-/// errno to EINTR.
+/// errno to EINTR. On macOS, usleep sets it even when it succeeds, so this
+/// lets another thread run instead.
 export fn keep_errno(value: c_int, count: u32) c_int {
     c._errno().* = value;
     for (0..count) |_| {
-        const interrupted = usleep(10) != 0;
+        const interrupted = on_linux and usleep(10) != 0;
+        if (!on_linux) _ = c.sched_yield();
         const got = c._errno().*;
-        if (interrupted and got == @backingInt(std.os.linux.E.INTR)) {
+        if (interrupted and got == @backingInt(c.E.INTR)) {
             c._errno().* = value;
         } else if (got != value) {
             return got;
@@ -137,17 +146,24 @@ export fn start_thread() c_int {
 
 /// Checks that thread-specific data works within a call.
 export fn thread_specific() bool {
-    var key: c_uint = 0;
+    var key: Key = 0;
     if (pthread_key_create(&key, null) != 0) return false;
+    defer _ = pthread_key_delete(key);
     var value: u8 = 0;
     if (pthread_getspecific(key) != null) return false;
     _ = pthread_setspecific(key, &value);
     return pthread_getspecific(key) == @as(?*anyopaque, &value);
 }
 
-/// Reports whether libc's thread ID is the kernel's.
+/// Reports whether libc's thread ID is the kernel's. Only Linux has it.
 export fn thread_id_matches() bool {
-    return gettid() == std.os.linux.gettid();
+    if (!on_linux) return true;
+    return @extern(*const fn () callconv(.c) c_int, .{ .name = "gettid" })() == std.os.linux.gettid();
+}
+
+/// What pthread_create returns when there are no threads.
+export fn enosys() c_int {
+    return @backingInt(c.E.NOSYS);
 }
 
 export fn call_abort() void {
@@ -163,7 +179,8 @@ export fn call_raise() void {
 }
 
 export fn call_assert() void {
-    __assert_fail("1 == 2", "example.c", 7, "check");
+    if (on_linux) __assert_fail("1 == 2", "example.c", 7, "check");
+    __assert_rtn("check", "example.c", 7, "1 == 2");
 }
 
 fn compareAborts(_: *const anyopaque, _: *const anyopaque) callconv(.c) c_int {
@@ -253,7 +270,7 @@ export fn stress_malloc(seed: u64, count: u32, max_size: usize) c_int {
         }
         const p = b.ptr.?;
         if (@intFromPtr(p) % 8 != 0) return 11;
-        if (malloc_usable_size(p) < b.len) return 12;
+        if (usableSize(p) < b.len) return 12;
         @memset(p[0..b.len], pattern(p, b.len));
     }
     return 0;
@@ -282,7 +299,7 @@ export fn malloc_limits() bool {
     const z = @as(*volatile @TypeOf(calloc_ptr), &calloc_ptr).*;
     for ([_]usize{ huge, huge - 8, huge / 2, huge / 2 + 1 }) |size| {
         c._errno().* = 0;
-        if (m(size) != null or c._errno().* != @backingInt(std.os.linux.E.NOMEM)) return false;
+        if (m(size) != null or c._errno().* != @backingInt(c.E.NOMEM)) return false;
     }
     if (z(huge / 2, 3) != null or z(1 << 33, 1 << 33) != null) return false;
     const p = m(0) orelse return false;
@@ -292,7 +309,8 @@ export fn malloc_limits() bool {
     return p != q;
 }
 
-// Checks of zig/memory.zig's functions, against simple versions. Buffers end
+// Checks of zig/memory.zig's functions, or on macOS, libSystem's, against
+// simple versions. Buffers end
 // where an unreadable page starts, or start where one ends, so reading into
 // another page crashes. The compiler knows these functions, so they are
 // called through volatile pointers, which stops it from replacing the calls.
@@ -313,12 +331,11 @@ fn hidden(comptime f: anytype) *const @TypeOf(f) {
 
 /// Maps a readable and writable area between two unreadable ones.
 fn guardedArea() ?[]u8 {
-    const linux = std.os.linux;
     const unit = 64 << 10; // A multiple of the page size.
-    const r = linux.mmap(null, 3 * unit, .{}, .{ .TYPE = .PRIVATE, .ANONYMOUS = true }, -1, 0);
-    if (linux.errno(r) != .SUCCESS) return null;
-    const p: [*]u8 = @ptrFromInt(r + unit);
-    if (linux.errno(linux.mprotect(p, unit, .{ .READ = true, .WRITE = true })) != .SUCCESS) return null;
+    const all = c.mmap(null, 3 * unit, .{}, .{ .TYPE = .PRIVATE, .ANONYMOUS = true }, -1, 0);
+    if (all == c.MAP_FAILED) return null;
+    const p: [*]align(std.heap.page_size_min) u8 = @ptrFromInt(@intFromPtr(all) + unit);
+    if (c.mprotect(p, unit, .{ .READ = true, .WRITE = true }) != 0) return null;
     return p[0..unit];
 }
 

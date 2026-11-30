@@ -77,11 +77,15 @@ func TestRuntimeFiles(t *testing.T) {
 			"threadlocals_linux.go":      f.threadLocals,
 			"threadlocals_linux_amd64.s": f.threadLocals,
 			"threadlocals_linux_arm64.s": f.threadLocals,
-			"nothreadlocals_linux.go":    !f.threadLocals,
+			"threadlocals_darwin.go":     f.threadLocals,
+			"nothreadlocals.go":          !f.threadLocals,
+			"nothreadlocals_darwin.go":   !f.threadLocals,
 			"libc_linux.go":              f.libc,
-			"nolibc_linux.go":            !f.libc,
+			"nolibc.go":                  true, // For macOS, whether or not Linux has libc.
 			"rows.go":                    f.rows,
-			"call_linux.go":              true,
+			"call_native.go":             true,
+			"system_darwin.go":           true,
+			"system_linux.go":            true,
 			"call_other.go":              true,
 		} {
 			if files[name] != nil != want {
@@ -92,7 +96,7 @@ func TestRuntimeFiles(t *testing.T) {
 			t.Errorf("layout.go is not for an 8 MiB stack:\n%s", files[layoutFile])
 		}
 		t.Logf("%+v: %d files, %d bytes", f, len(files), size)
-		for _, platform := range []string{"linux/amd64", "linux/arm64", "darwin/arm64", "windows/amd64"} {
+		for _, platform := range []string{"linux/amd64", "linux/arm64", "darwin/amd64", "darwin/arm64", "windows/amd64"} {
 			goos, goarch, _ := strings.Cut(platform, "/")
 			cmd := exec.Command("go", "vet", ".")
 			cmd.Dir = dir

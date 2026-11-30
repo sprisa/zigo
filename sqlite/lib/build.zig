@@ -14,6 +14,13 @@ pub fn build(b: *std.Build) void {
         .sanitize_c = .off,
     });
     module.addIncludePath(b.dependency("sqlite", .{}).path("."));
+    // What SQLite's configure script would find in musl, but not in every
+    // macOS that zigo supports: strchrnul is only in 15.4 and later. macOS's
+    // fdatasync does not do what SQLite needs, and SQLite uses malloc_size
+    // there without being told to.
+    if (target.result.os.tag == .linux) {
+        for ([_][]const u8{ "HAVE_FDATASYNC", "HAVE_MALLOC_USABLE_SIZE", "HAVE_STRCHRNUL" }) |name| module.addCMacro(name, "1");
+    }
     module.addCSourceFile(.{ .file = b.path("src/sqlite.c"), .flags = &.{
         "-std=gnu99",
         "-ffunction-sections",
@@ -36,13 +43,10 @@ pub fn build(b: *std.Build) void {
         // mattn/go-sqlite3 does the same.
         "-DSQLITE_DEFAULT_WAL_SYNCHRONOUS=1",
 
-        // What SQLite's configure script would find in musl.
-        "-DHAVE_FDATASYNC=1",
+        // What it would find in both.
         "-DHAVE_GMTIME_R=1",
         "-DHAVE_ISNAN=1",
         "-DHAVE_LOCALTIME_R=1",
-        "-DHAVE_MALLOC_USABLE_SIZE=1",
-        "-DHAVE_STRCHRNUL=1",
         "-DHAVE_USLEEP=1",
         "-DHAVE_UTIME=1",
 

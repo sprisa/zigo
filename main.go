@@ -21,8 +21,8 @@
 // image and Go source into the output package:
 //
 //	zigo.go                    a Go function for each exported function
-//	zigo_linux_<arch>.go       the image description and function offsets
-//	zigo_linux_<arch>.zigo     the image contents and its tables
+//	zigo_<os>_<arch>.go        the image description and function offsets
+//	zigo_<os>_<arch>.zigo      the image contents and its tables
 //	zigo_other.go              stubs for platforms zigo does not support yet
 //	zig/                       the library's copy of zigo's runtime
 //
@@ -101,6 +101,7 @@ func parseArgs(args []string) (command, error) {
 	fs.Var(&defines, "D", "build mode: pass -D`option=value` to zig build (repeatable)")
 	fs.StringVar(&c.add, "add", "", "build mode: a Zig `file` to add to the library, which can use its C functions, and zigo's streams")
 	fs.StringVar(&c.mode, "mode", "auto", "how wrappers call Zig: `auto` uses the fast path for functions zigo proves bounded, regular never does, fast always does")
+	platforms := fs.String("platforms", "", "comma-separated `platforms` to build for, such as linux,darwin/arm64 (default all: linux and darwin, on amd64 and arm64)")
 	fast := fs.String("fast", "", "comma-separated `patterns` of Zig function names to always call on the fast path")
 	fs.StringVar(&c.importPath, "importpath", "", "the output package's import `path` (default: from go.mod)")
 	fs.BoolVar(&c.keep, "keep", false, "keep the intermediate Zig build files and print where")
@@ -122,6 +123,9 @@ func parseArgs(args []string) (command, error) {
 	if c.stackSize, err = parseStackSize(stack); err != nil {
 		return c, fmt.Errorf("-stack: %w", err)
 	}
+	if c.platforms, err = parsePlatforms(*platforms); err != nil {
+		return c, fmt.Errorf("-platforms: %w", err)
+	}
 	for _, p := range strings.Split(*fast, ",") {
 		if p = strings.TrimSpace(p); p != "" {
 			if _, err := path.Match(p, ""); err != nil {
@@ -141,7 +145,7 @@ type library struct {
 	// name is the library's source, for generated files' headers.
 	name     string
 	zig      zigEnv
-	images   map[string]*image // By GOARCH.
+	images   map[string]*image // By platform, such as linux/amd64.
 	exports  []export
 	types    []*cType // That the exports pass by value.
 	skips    []skipped
@@ -178,26 +182,29 @@ func generate(input, out, pkg string, o options, keep bool) error {
 		}
 	}
 	impl := map[string][]byte{}
-	for _, t := range targets {
-		img := images[t.goarch]
+	built := builtTargets(images)
+	for _, t := range built {
+		img := images[t.String()]
 		relocs, err := img.packRelocs()
 		if err != nil {
-			return fmt.Errorf("%s: %w", t.goarch, err)
+			return fmt.Errorf("%s: %w", t, err)
 		}
+		imports := img.packImports()
 		symbols, err := img.packSymbols()
 		if err != nil {
-			return fmt.Errorf("%s: %w", t.goarch, err)
+			return fmt.Errorf("%s: %w", t, err)
 		}
-		relocsAt := len(img.data)
-		symbolsAt := relocsAt + len(relocs)
-		src, err := platformSource(env.version, importPath, name, t.goarch, img, img.exports, relocsAt, symbolsAt)
+		at := tableOffsets{relocs: len(img.data)}
+		at.imports = at.relocs + len(relocs)
+		at.symbols = at.imports + len(imports)
+		src, err := platformSource(env.version, importPath, name, t, img, img.exports, exports, at)
 		if err != nil {
 			return fmt.Errorf("formatting generated code: %w", err)
 		}
-		impl["zigo_linux_"+t.goarch+".go"] = src
-		impl[dataFile(t.goarch)] = slices.Concat(img.data, relocs, symbols)
+		impl["zigo_"+t.file()+".go"] = src
+		impl[dataFile(t)] = slices.Concat(img.data, relocs, imports, symbols)
 	}
-	if impl["zigo_other.go"], err = otherSource(env.version, importPath, name, exports); err != nil {
+	if impl["zigo_other.go"], err = otherSource(env.version, importPath, name, built, exports); err != nil {
 		return fmt.Errorf("formatting generated code: %w", err)
 	}
 	runtime, err := runtimeFiles(env.version, usedFeatures(images), layout{stackSize: o.stackSize})
@@ -217,15 +224,19 @@ func generate(input, out, pkg string, o options, keep bool) error {
 	for _, s := range skips {
 		fmt.Fprintf(os.Stderr, "zigo: skipped %s: %s\n", s.name, s.reason)
 	}
-	fast := 0
+	fast, sometimes := 0, 0
 	for _, e := range exports {
-		if e.fast {
+		switch {
+		case e.fastOnSome():
+			sometimes++
+		case e.fast():
 			fast++
 		}
 	}
-	fmt.Fprintf(os.Stderr, "zigo: %s mode: %d of %d functions use the fast path\n", o.mode, fast, len(exports))
-	for _, t := range targets {
-		img := images[t.goarch]
+	fmt.Fprintf(os.Stderr, "zigo: %s mode: %d of %d functions use the fast path, and %d more do on some platforms\n",
+		o.mode, fast, len(exports), sometimes)
+	for _, t := range built {
+		img := images[t.String()]
 		tl := ""
 		if img.threadLocals != nil {
 			tl = fmt.Sprintf(", %d bytes of threadlocal variables", img.threadLocals.memSize)
@@ -234,8 +245,8 @@ func generate(input, out, pkg string, o options, keep bool) error {
 		if n := len(img.libcFunctions); n > 0 {
 			lc = fmt.Sprintf(", with libc for %d functions", n)
 		}
-		fmt.Fprintf(os.Stderr, "zigo: linux/%s: %d functions, %d skipped, %s in memory, %d pointers to relocate%s%s\n",
-			t.goarch, len(img.exports), len(skips), size(img.memSize), len(img.relocs), tl, lc)
+		fmt.Fprintf(os.Stderr, "zigo: %s: %d functions, %d skipped, %s in memory, %d pointers to relocate%s%s\n",
+			t, len(img.exports), len(skips), size(img.memSize), len(img.relocs), tl, lc)
 	}
 	return nil
 }
@@ -260,20 +271,6 @@ func (b builder) image(t target, optimize string, signatures bool) (*image, erro
 	}
 	o := b.o
 	o.optimize = optimize
-	rt, err := compilerRT(b.cache, t, b.zig.version)
-	if err != nil {
-		return nil, err
-	}
-	memory, err := memoryFunctions(b.cache, t, b.zig.version)
-	if err != nil {
-		return nil, err
-	}
-	// Not what memory defines: it has some of libc's functions, but a library
-	// that uses them should get the rest of libc too.
-	provided, err := definedSymbols(rt)
-	if err != nil {
-		return nil, err
-	}
 	// objects hold the library's code, and inputs are what to link: for a
 	// project, its static library instead of the objects in it.
 	// zigObject is the one built with zigo's module.
@@ -304,13 +301,66 @@ func (b builder) image(t target, optimize string, signatures bool) (*image, erro
 			exports = append(exports, e.symbol())
 		}
 	}
+	var img *image
+	if t.goos == "darwin" {
+		img, err = b.darwinImage(work, t, slices.Concat(adapters, objects), objects, exports, signatures)
+	} else {
+		img, err = b.linuxImage(work, t, objects, inputs, exports, signatures)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("%s %s build: %w", t, optimize, err)
+	}
+	if img.rowFuncs, err = readRowFuncs(zigObject); err != nil {
+		return nil, fmt.Errorf("%s %s build: %w", t, optimize, err)
+	}
+	return img, nil
+}
+
+// darwinImage links objects for macOS, and reads the result. Those in
+// library are the library's own.
+func (b builder) darwinImage(work string, t target, objects, library, exports []string, signatures bool) (*image, error) {
+	support, err := darwinSupport(b.cache, t, b.zig.version)
+	if err != nil {
+		return nil, err
+	}
+	linked, err := linkDarwin(work, t, append(objects, support))
+	if err != nil {
+		return nil, err
+	}
+	img, err := readMachoImage(linked, b.srcDir, b.zig.libDir, exports, signatures)
+	if err != nil {
+		return nil, err
+	}
+	if err := checkSystemCalls(img, t.goarch); err != nil {
+		return nil, err
+	}
+	return img, checkUnsafeImports(img, library)
+}
+
+// linuxImage links inputs for Linux, with libc if objects, which are in
+// them, need it, and reads the result.
+func (b builder) linuxImage(work string, t target, objects, inputs, exports []string, signatures bool) (*image, error) {
+	rt, err := compilerRT(b.cache, t, b.zig.version)
+	if err != nil {
+		return nil, err
+	}
+	memory, err := memoryFunctions(b.cache, t, b.zig.version)
+	if err != nil {
+		return nil, err
+	}
+	// Not what memory defines: it has some of libc's functions, but a library
+	// that uses them should get the rest of libc too.
+	provided, err := definedSymbols(rt)
+	if err != nil {
+		return nil, err
+	}
 	roots := exports
 	missing, err := missingSymbols(objects, provided)
 	if err != nil {
 		return nil, err
 	}
 	if len(missing) > 0 {
-		libcInputs, err := libc(b.cache, t, b.zig, layout{stackSize: o.stackSize})
+		libcInputs, err := libc(b.cache, t, b.zig, layout{stackSize: b.o.stackSize})
 		if err != nil {
 			return nil, err
 		}
@@ -320,25 +370,19 @@ func (b builder) image(t target, optimize string, signatures bool) (*image, erro
 	linked, err := link(work, t, roots, slices.Concat([]string{memory}, inputs, []string{rt})...)
 	if err != nil {
 		if len(missing) > 0 {
-			err = fmt.Errorf("%s: linking the library with libc, which it needs for %s: %w", t.goarch, summarize(missing), err)
+			err = fmt.Errorf("linking the library with libc, which it needs for %s: %w", summarize(missing), err)
 		}
 		return nil, err
 	}
 	if err := checkUnsafe(linked, missing); err != nil {
-		return nil, fmt.Errorf("%s: %w", t.goarch, err)
+		return nil, err
 	}
 	img, err := readImage(linked, b.srcDir, b.zig.libDir, exports, signatures)
 	if err != nil {
-		return nil, fmt.Errorf("%s %s build: %w", t.goarch, optimize, err)
+		return nil, err
 	}
 	img.libcFunctions = missing
-	if img.rowFuncs, err = readRowFuncs(zigObject); err != nil {
-		return nil, fmt.Errorf("%s %s build: %w", t.goarch, optimize, err)
-	}
-	if err := checkThreadPointer(img, t.goarch); err != nil {
-		return nil, fmt.Errorf("%s %s build: %w", t.goarch, optimize, err)
-	}
-	return img, nil
+	return img, checkThreadPointer(img, t.goarch)
 }
 
 // summarize joins names, leaving out all but the first few.
@@ -425,6 +469,9 @@ func buildLibrary(input string, o options, keep bool) (*library, error) {
 	if o.stackSize == 0 {
 		o.stackSize = defaultStackSize
 	}
+	if len(o.platforms) == 0 {
+		o.platforms = targets
+	}
 	if !slices.Contains([]string{"auto", "regular", "fast"}, o.mode) {
 		return nil, fmt.Errorf("unknown mode %q; want auto, regular or fast", o.mode)
 	}
@@ -490,8 +537,12 @@ func buildLibrary(input string, o options, keep bool) (*library, error) {
 	// Debug info from optimized code can leave out parameters, and nothing
 	// else records an exported function's signature, so read signatures from
 	// a Debug build. x86_64 Debug builds use Zig's own code generator, so use
-	// arm64's, from LLVM.
-	sigs, err := b.image(targets[1], "Debug", true)
+	// arm64's, from LLVM, even if it is not one of the platforms.
+	reference := darwinARM64
+	if slices.ContainsFunc(o.platforms, func(t target) bool { return t.goos == "linux" }) {
+		reference = linuxARM64
+	}
+	sigs, err := b.image(reference, "Debug", true)
 	if err != nil {
 		return nil, err
 	}
@@ -499,12 +550,15 @@ func buildLibrary(input string, o options, keep bool) (*library, error) {
 	b.adapters = exports
 	needAdapters := slices.ContainsFunc(exports, func(e export) bool { return e.adapter() != noAdapter })
 	images := map[string]*image{}
-	for _, t := range targets {
-		if t.goarch == targets[1].goarch && o.optimize == "Debug" && !needAdapters {
-			images[t.goarch] = sigs
+	for _, t := range o.platforms {
+		if t.String() == reference.String() && o.optimize == "Debug" && !needAdapters {
+			images[t.String()] = sigs
 			continue
 		}
-		if images[t.goarch], err = b.image(t, o.optimize, false); err != nil {
+		if images[t.String()], err = b.image(t, o.optimize, false); err != nil {
+			if len(o.platforms) > 1 {
+				err = fmt.Errorf("%w\nIf the library does not support %s, choose others with -platforms", err, t)
+			}
 			return nil, err
 		}
 	}
@@ -513,8 +567,8 @@ func buildLibrary(input string, o options, keep bool) (*library, error) {
 		return nil, err
 	}
 	types := nameTypes(exports, o.trim)
-	for _, t := range targets {
-		img := images[t.goarch]
+	for _, t := range o.platforms {
+		img := images[t.String()]
 		// Each platform's functions, with the Debug build's signatures.
 		addrs := map[string]uint64{}
 		for _, e := range img.exports {
@@ -524,10 +578,16 @@ func buildLibrary(input string, o options, keep bool) (*library, error) {
 		for _, e := range exports {
 			addr, ok := addrs[e.symbol()]
 			if !ok {
-				return nil, fmt.Errorf("%s: export fn %s is missing from the %s build", t.goarch, e.name, o.optimize)
+				return nil, fmt.Errorf("%s: export fn %s is missing from the %s build", t, e.name, o.optimize)
 			}
 			e.addr = addr
 			img.exports = append(img.exports, e)
+		}
+		// Not for the build that signatures are from, which does not run.
+		if tl := img.threadLocals; tl != nil && tl.memSize+2*max(tl.align, 16) > threadLocalsReserve {
+			return nil, fmt.Errorf("%s %s build: its threadlocal variables need %s, but zigo supports up to %s.\n"+
+				"If that is for Zig's signal stacks, set signal_stack_size to null in the root module's std_options",
+				t, o.optimize, size(tl.memSize), size(threadLocalsReserve))
 		}
 		img.verdicts = analyze(img, t.goarch)
 		if project {
