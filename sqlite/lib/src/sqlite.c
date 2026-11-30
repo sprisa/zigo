@@ -41,10 +41,48 @@ static int zigo_bind(sqlite3_stmt *s, const zigo_value *params, int n, sqlite3_d
 	return SQLITE_OK;
 }
 
+// zigo_read depends on how SQLite stores values. When updating SQLite, check
+// that columnMem, sqlite3_value_type, sqlite3_value_int64,
+// sqlite3_value_double, sqlite3_value_blob and sqlite3_value_bytes still do
+// the same, run TestReadsSameAsSQLite, and then change this.
+_Static_assert(SQLITE_VERSION_NUMBER == 3054001, "check zigo_read for this version of SQLite");
+
 // Reads a column's value. A string or blob's bytes are in SQLite's memory,
 // until the next step. Returns SQLITE_OK or SQLITE_NOMEM.
 static int zigo_read(sqlite3_stmt *s, int column, zigo_value *c)
 {
+	// Most values only need reading. Doing that here, rather than with
+	// several calls that each check the value again, makes reading rows
+	// faster. Others, such as zeroblobs, integers that are also floats, and
+	// UTF-16, need those calls.
+	const Vdbe *vdbe = (const Vdbe *)s;
+	if (vdbe->pResultRow && column < vdbe->nResColumn) {
+		const Mem *m = &vdbe->pResultRow[column];
+		switch (m->flags & (MEM_AffMask | MEM_Zero)) {
+		case MEM_Int:
+			c->type = SQLITE_INTEGER;
+			c->v = m->u.i;
+			return SQLITE_OK;
+		case MEM_Real:
+			c->type = SQLITE_FLOAT;
+			memcpy(&c->v, &m->u.r, sizeof c->v);
+			return SQLITE_OK;
+		case MEM_Null:
+			c->type = SQLITE_NULL;
+			return SQLITE_OK;
+		case MEM_Str:
+			if (m->enc != SQLITE_UTF8) break;
+			c->type = SQLITE_TEXT;
+			c->v = (uintptr_t)m->z;
+			c->n = m->n;
+			return SQLITE_OK;
+		case MEM_Blob:
+			c->type = SQLITE_BLOB;
+			c->v = (uintptr_t)m->z;
+			c->n = m->n;
+			return SQLITE_OK;
+		}
+	}
 	// Each connection is used by one thread at a time, so using the value
 	// directly is safe.
 	sqlite3_value *v = sqlite3_column_value(s, column);
@@ -206,31 +244,39 @@ int sqlite3_zigo_fetch(sqlite3_stmt *s, zigo_batch *b)
 			}
 		}
 		zigo_value *row = b->cells + (size_t)b->rows * b->columns;
-		sqlite3_int64 size = 0;
+		int fits = 1;
+		for (int i = 0; i < b->columns && fits; i++) {
+			zigo_value *c = &row[i];
+			if (zigo_read(s, i, c) != SQLITE_OK) {
+				sqlite3_reset(s);
+				return SQLITE_NOMEM;
+			}
+			if (c->type == SQLITE_TEXT || c->type == SQLITE_BLOB) {
+				fits = c->n <= b->cap - used;
+				if (fits) {
+					if (c->n) memcpy(b->buf + used, (const void *)(uintptr_t)c->v, c->n);
+					c->v = used;
+					used += c->n;
+				}
+			}
+		}
+		if (fits) {
+			b->rows++;
+			continue;
+		}
+		if (b->rows) {
+			b->pending = 1;
+			return SQLITE_ROW;
+		}
+		// Some of its columns are already offsets, so read them all again.
 		for (int i = 0; i < b->columns; i++) {
 			if (zigo_read(s, i, &row[i]) != SQLITE_OK) {
 				sqlite3_reset(s);
 				return SQLITE_NOMEM;
 			}
-			if (row[i].type == SQLITE_TEXT || row[i].type == SQLITE_BLOB) size += row[i].n;
 		}
-		if (size > b->cap - used) {
-			if (b->rows) {
-				b->pending = 1;
-			} else {
-				b->rows = b->direct = 1;
-			}
-			return SQLITE_ROW;
-		}
-		for (int i = 0; i < b->columns; i++) {
-			zigo_value *c = &row[i];
-			if (c->type == SQLITE_TEXT || c->type == SQLITE_BLOB) {
-				if (c->n) memcpy(b->buf + used, (const void *)(uintptr_t)c->v, c->n);
-				c->v = used;
-				used += c->n;
-			}
-		}
-		b->rows++;
+		b->rows = b->direct = 1;
+		return SQLITE_ROW;
 	}
 	return SQLITE_ROW;
 }
