@@ -130,6 +130,19 @@ int sqlite3_zigo_exec_all(sqlite3_stmt *s, const zigo_value *params, int n, int 
 	return rc;
 }
 
+static void zigo_test_abort(sqlite3_context *context, int n, sqlite3_value **args)
+{
+	(void)context, (void)n, (void)args;
+	abort();
+}
+
+// Adds the SQL function zigo_test_abort() to a connection, for tests of what
+// happens when SQLite panics.
+int sqlite3_zigo_test_abort(sqlite3 *db)
+{
+	return sqlite3_create_function_v2(db, "zigo_test_abort", -1, SQLITE_UTF8, 0, zigo_test_abort, 0, 0, 0);
+}
+
 // A batch of rows. Must match batch in stmt.go.
 typedef struct {
 	const zigo_value *params; // Bound before the first step, then cleared.

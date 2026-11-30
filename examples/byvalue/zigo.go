@@ -669,8 +669,7 @@ func CEchoF2(a int32, v F2, b float64) F2 {
 
 // CEchoF3 calls the Zig function c_echo_F3.
 func CEchoF3(a int32, v F3, b float64) F3 {
-	// Regular path: on amd64, it calls c_echo_F3, which is unbounded: it
-	// loops.
+	// Fast path: zigo proved it bounded.
 	zigoArgs := &struct {
 		a0 int32
 		a1 F3
@@ -681,7 +680,7 @@ func CEchoF3(a int32, v F3, b float64) F3 {
 		a1: v,
 		a2: b,
 	}
-	zigoLib.Call1(__zigo__.Fn_c_echo_F3, zig.Ptr(unsafe.Pointer(zigoArgs)))
+	zigoLib.Fast1(__zigo__.Fn_c_echo_F3, zig.Ptr(unsafe.Pointer(zigoArgs)))
 	runtime.KeepAlive(zigoArgs)
 	return zigoArgs.r
 }
@@ -724,8 +723,7 @@ func CEchoF5(a int32, v F5, b float64) F5 {
 
 // CEchoFD calls the Zig function c_echo_FD.
 func CEchoFD(a int32, v FD, b float64) FD {
-	// Regular path: on amd64, it calls c_echo_FD, which is unbounded: it
-	// loops.
+	// Fast path: zigo proved it bounded.
 	zigoArgs := &struct {
 		a0 int32
 		a1 FD
@@ -736,7 +734,7 @@ func CEchoFD(a int32, v FD, b float64) FD {
 		a1: v,
 		a2: b,
 	}
-	zigoLib.Call1(__zigo__.Fn_c_echo_FD, zig.Ptr(unsafe.Pointer(zigoArgs)))
+	zigoLib.Fast1(__zigo__.Fn_c_echo_FD, zig.Ptr(unsafe.Pointer(zigoArgs)))
 	runtime.KeepAlive(zigoArgs)
 	return zigoArgs.r
 }
@@ -2762,8 +2760,7 @@ func ZigEchoF2(a int32, v ZF2, b float64) ZF2 {
 
 // ZigEchoF3 calls the Zig function zig_echo_F3.
 func ZigEchoF3(a int32, v ZF3, b float64) ZF3 {
-	// Regular path: on amd64, it calls z.Functions(z.F3).echo, which is
-	// unbounded: it loops.
+	// Fast path: zigo proved it bounded.
 	zigoArgs := &struct {
 		a0 int32
 		a1 ZF3
@@ -2774,7 +2771,7 @@ func ZigEchoF3(a int32, v ZF3, b float64) ZF3 {
 		a1: v,
 		a2: b,
 	}
-	zigoLib.Call1(__zigo__.Fn_zig_echo_F3, zig.Ptr(unsafe.Pointer(zigoArgs)))
+	zigoLib.Fast1(__zigo__.Fn_zig_echo_F3, zig.Ptr(unsafe.Pointer(zigoArgs)))
 	runtime.KeepAlive(zigoArgs)
 	return zigoArgs.r
 }
@@ -2799,8 +2796,7 @@ func ZigEchoF4(a int32, v ZF4, b float64) ZF4 {
 
 // ZigEchoFD calls the Zig function zig_echo_FD.
 func ZigEchoFD(a int32, v ZFD, b float64) ZFD {
-	// Regular path: on amd64, it calls z.Functions(z.FD).echo, which is
-	// unbounded: it loops.
+	// Fast path: zigo proved it bounded.
 	zigoArgs := &struct {
 		a0 int32
 		a1 ZFD
@@ -2811,7 +2807,7 @@ func ZigEchoFD(a int32, v ZFD, b float64) ZFD {
 		a1: v,
 		a2: b,
 	}
-	zigoLib.Call1(__zigo__.Fn_zig_echo_FD, zig.Ptr(unsafe.Pointer(zigoArgs)))
+	zigoLib.Fast1(__zigo__.Fn_zig_echo_FD, zig.Ptr(unsafe.Pointer(zigoArgs)))
 	runtime.KeepAlive(zigoArgs)
 	return zigoArgs.r
 }
@@ -3224,8 +3220,7 @@ func ZigLateD2(a int64, b int8, c int64, d int64, e int64, f int64, g int64, h i
 
 // ZigLateD3 calls the Zig function zig_late_D3.
 func ZigLateD3(a int64, b int8, c int64, d int64, e int64, f int64, g int64, h int64, i float64, j float32, k float64, l float64, m float64, n float64, o float64, p float64, v ZD3, q int16, w ZD3, r float32) ZD3 {
-	// Regular path: on amd64, it calls z.Functions(z.D3).late, which is
-	// unbounded: it loops.
+	// Fast path: zigo proved it bounded.
 	zigoArgs := &struct {
 		a0  int64
 		a1  int8
@@ -3270,7 +3265,7 @@ func ZigLateD3(a int64, b int8, c int64, d int64, e int64, f int64, g int64, h i
 		a18: w,
 		a19: r,
 	}
-	zigoLib.Call1(__zigo__.Fn_zig_late_D3, zig.Ptr(unsafe.Pointer(zigoArgs)))
+	zigoLib.Fast1(__zigo__.Fn_zig_late_D3, zig.Ptr(unsafe.Pointer(zigoArgs)))
 	runtime.KeepAlive(zigoArgs)
 	return zigoArgs.r
 }

@@ -16,52 +16,60 @@ var data string
 // Image is the Zig library for this platform.
 var Image = &zig.Image{
 	Data:       data,
-	RelocsAt:   10323,
-	SymbolsAt:  10330,
-	MemSize:    18552,
+	RelocsAt:   12931,
+	SymbolsAt:  12945,
+	MemSize:    21152,
 	AuxvOffset: -1,
 	Segments: []zig.Segment{
-		{Start: 0, End: 3412, Data: 0, Size: 3412, Writable: false, Executable: false},
-		{Start: 7520, End: 14191, Data: 3412, Size: 6671, Writable: false, Executable: true},
-		{Start: 18288, End: 18552, Data: 10083, Size: 240, Writable: true, Executable: false},
+		{Start: 0, End: 4428, Data: 0, Size: 4428, Writable: false, Executable: false},
+		{Start: 8528, End: 16735, Data: 4428, Size: 8207, Writable: false, Executable: true},
+		{Start: 20832, End: 21152, Data: 12635, Size: 296, Writable: true, Executable: false},
 	},
 }
 
 // Offsets of the exported functions in the image.
 const (
-	Fn_bounded_add                = 12784
-	Fn_bounded_atomic_load        = 12304
-	Fn_bounded_atomic_store       = 12288
-	Fn_bounded_branches           = 12640
-	Fn_bounded_call_chain         = 12560
-	Fn_bounded_folded_recursion   = 12032
-	Fn_bounded_getter             = 12736
-	Fn_bounded_index_checked      = 12384
-	Fn_bounded_overflow_checked   = 12352
-	Fn_bounded_select             = 12752
-	Fn_bounded_setter             = 12704
-	Fn_bounded_tail_call          = 12544
-	Fn_bounded_unrolled           = 12512
-	Fn_bounded_unwrap             = 12320
-	Fn_bounded_vector             = 12416
-	Fn_maybe_atomic_add           = 10448
-	Fn_maybe_fixed_copy           = 10432
-	Fn_maybe_switch               = 10464
-	Fn_unbounded_calls_loop       = 10688
-	Fn_unbounded_cas_spin         = 10944
-	Fn_unbounded_count_loop       = 12160
-	Fn_unbounded_fn_pointer       = 11136
-	Fn_unbounded_futex_lock       = 10768
-	Fn_unbounded_memcpy           = 11824
-	Fn_unbounded_memset           = 11792
-	Fn_unbounded_mutual_recursion = 11888
-	Fn_unbounded_noreturn_loop    = 10544
-	Fn_unbounded_page_allocator   = 10976
-	Fn_unbounded_recursion        = 11968
-	Fn_unbounded_sleep            = 11696
-	Fn_unbounded_spin_until       = 10912
-	Fn_unbounded_strlen           = 10496
-	Fn_unbounded_sum_slice        = 12112
-	Fn_unbounded_syscall          = 11760
-	Fn_unbounded_tail_calls_loop  = 10608
+	Fn_bounded_add                = 15328
+	Fn_bounded_atomic_load        = 14880
+	Fn_bounded_atomic_store       = 14864
+	Fn_bounded_branches           = 15184
+	Fn_bounded_call_chain         = 15136
+	Fn_bounded_folded_recursion   = 14608
+	Fn_bounded_getter             = 15280
+	Fn_bounded_index_checked      = 14960
+	Fn_bounded_nested_switch      = 12672
+	Fn_bounded_overflow_checked   = 14928
+	Fn_bounded_select             = 15296
+	Fn_bounded_setter             = 15248
+	Fn_bounded_switch             = 12912
+	Fn_bounded_switch_values      = 13104
+	Fn_bounded_tail_call          = 15120
+	Fn_bounded_unrolled           = 15088
+	Fn_bounded_unwrap             = 14896
+	Fn_bounded_vector             = 14992
+	Fn_maybe_atomic_add           = 11456
+	Fn_maybe_fixed_copy           = 11440
+	Fn_unbounded_call_tree        = 11472
+	Fn_unbounded_calls_loop       = 13328
+	Fn_unbounded_cas_spin         = 13520
+	Fn_unbounded_count_loop       = 14736
+	Fn_unbounded_fn_pointer       = 13712
+	Fn_unbounded_function_table   = 12032
+	Fn_unbounded_futex_lock       = 13344
+	Fn_unbounded_interpreter      = 12352
+	Fn_unbounded_memcpy           = 14400
+	Fn_unbounded_memset           = 14368
+	Fn_unbounded_mutual_recursion = 14464
+	Fn_unbounded_noreturn_loop    = 13184
+	Fn_unbounded_page_allocator   = 13552
+	Fn_unbounded_recursion        = 14544
+	Fn_unbounded_sleep            = 14272
+	Fn_unbounded_spin_until       = 13488
+	Fn_unbounded_state_machine    = 12160
+	Fn_unbounded_strlen           = 13136
+	Fn_unbounded_sum_slice        = 14688
+	Fn_unbounded_switch_case      = 12560
+	Fn_unbounded_switch_syscall   = 12464
+	Fn_unbounded_syscall          = 14336
+	Fn_unbounded_tail_calls_loop  = 13248
 )

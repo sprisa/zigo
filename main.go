@@ -13,6 +13,9 @@
 // the static library it installs. Build mode suits existing Zig projects; the
 // library keeps its own panic handler, so a Zig panic crashes the program.
 //
+// With -add, zigo adds a Zig file to such a library, which can use zigo's
+// module and the library's C functions.
+//
 // For each supported platform, zigo links the library into a self-contained
 // memory image, along with the parts of libc it uses, if any. It writes the
 // image and Go source into the output package:
@@ -35,6 +38,7 @@
 package main
 
 import (
+	"errors"
 	"flag"
 	"fmt"
 	"os"
@@ -95,6 +99,7 @@ func parseArgs(args []string) (command, error) {
 	fs.StringVar(&stack, "stack", "1M", "the `size` of the stacks the library runs on, such as 256K or 8M")
 	fs.BoolVar(&c.libc, "lc", false, "single-file libraries: allow libc's C headers and std.c; zigo links libc whenever the library needs it")
 	fs.Var(&defines, "D", "build mode: pass -D`option=value` to zig build (repeatable)")
+	fs.StringVar(&c.add, "add", "", "build mode: a Zig `file` to add to the library, which can use its C functions, and zigo's streams")
 	fs.StringVar(&c.mode, "mode", "auto", "how wrappers call Zig: `auto` uses the fast path for functions zigo proves bounded, regular never does, fast always does")
 	fast := fs.String("fast", "", "comma-separated `patterns` of Zig function names to always call on the fast path")
 	fs.StringVar(&c.importPath, "importpath", "", "the output package's import `path` (default: from go.mod)")
@@ -271,7 +276,9 @@ func (b builder) image(t target, optimize string, signatures bool) (*image, erro
 	}
 	// objects hold the library's code, and inputs are what to link: for a
 	// project, its static library instead of the objects in it.
+	// zigObject is the one built with zigo's module.
 	var objects, inputs, exports []string
+	var zigObject string
 	if b.project {
 		// The project's library brings its own compiler-rt; zigo's only
 		// fills in what is missing.
@@ -279,13 +286,13 @@ func (b builder) image(t target, optimize string, signatures bool) (*image, erro
 		if err != nil {
 			return nil, err
 		}
-		objects, inputs, exports = append(members, support), []string{support, lib}, names
+		objects, inputs, exports, zigObject = append(members, support), []string{support, lib}, names, support
 	} else {
 		obj, names, err := compile(work, b.src, t, b.input, b.module, o)
 		if err != nil {
 			return nil, err
 		}
-		objects, inputs, exports = []string{obj}, []string{obj}, names
+		objects, inputs, exports, zigObject = []string{obj}, []string{obj}, names, obj
 	}
 	adapters, err := compileAdapters(work, t, b.adapters)
 	if err != nil {
@@ -325,6 +332,9 @@ func (b builder) image(t target, optimize string, signatures bool) (*image, erro
 		return nil, fmt.Errorf("%s %s build: %w", t.goarch, optimize, err)
 	}
 	img.libcFunctions = missing
+	if img.rowFuncs, err = readRowFuncs(zigObject); err != nil {
+		return nil, fmt.Errorf("%s %s build: %w", t.goarch, optimize, err)
+	}
 	if err := checkThreadPointer(img, t.goarch); err != nil {
 		return nil, fmt.Errorf("%s %s build: %w", t.goarch, optimize, err)
 	}
@@ -445,6 +455,18 @@ func buildLibrary(input string, o options, keep bool) (*library, error) {
 		defer os.RemoveAll(work)
 	}
 	module := moduleName(input)
+	if o.add != "" {
+		if !project {
+			return nil, errors.New("-add is for projects with a build.zig; a .zig file can import others")
+		}
+		if o.add, err = filepath.Abs(o.add); err != nil {
+			return nil, err
+		}
+		if _, err := os.Stat(o.add); err != nil {
+			return nil, fmt.Errorf("-add: %w", err)
+		}
+		module = moduleName(o.add)
+	}
 	src, err := writeSupport(module, layout{stackSize: o.stackSize})
 	if err != nil {
 		return nil, err
@@ -487,6 +509,9 @@ func buildLibrary(input string, o options, keep bool) (*library, error) {
 		}
 	}
 	exports, skips = checkPlatforms(exports, skips, images)
+	if err := addRowFuncs(exports, sigs.rowFuncs, images); err != nil {
+		return nil, err
+	}
 	types := nameTypes(exports, o.trim)
 	for _, t := range targets {
 		img := images[t.goarch]
@@ -544,7 +569,7 @@ func moduleName(lib string) string {
 func checkNames(exports []export, trim string) error {
 	seen := map[string]string{}
 	for _, e := range exports {
-		n := exportedName(e.name, trim)
+		n := e.goName(trim)
 		if other, ok := seen[n]; ok {
 			return fmt.Errorf("export fn %s and %s both become Go function %s", other, e.name, n)
 		}

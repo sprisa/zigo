@@ -3,11 +3,11 @@
 //!
 //!   - bounded_*: runs a bounded number of instructions. The analysis must
 //!     prove it; a failure means the analysis lost precision.
-//!   - unbounded_*: can loop, block, recurse or run without limit. The
-//!     analysis must never call it bounded: that would be a false positive,
-//!     and the fast path could hold up the Go runtime.
+//!   - unbounded_*: can loop, block, recurse, run without limit, or run for
+//!     too long. The analysis must never call it bounded: that would be a
+//!     false positive, and the fast path could hold up the Go runtime.
 //!   - maybe_*: bounded, but beyond what the analysis proves today, such as
-//!     jump tables and copies through memcpy. Known false negatives.
+//!     copies through memcpy. Known false negatives.
 //!
 //! Functions call noinline helpers so the compiler keeps the calls.
 const std = @import("std");
@@ -246,9 +246,10 @@ export fn unbounded_strlen(s: [*:0]const u8) usize {
     return n;
 }
 
-// Bounded, but not proven today.
+// Switches, which become jump tables. Each case does something different, so
+// that the compiler does not make a table of results instead.
 
-export fn maybe_switch(x: u32) u32 {
+export fn bounded_switch_values(x: u32) u32 {
     return switch (x) {
         0 => 17,
         1 => 23,
@@ -261,6 +262,153 @@ export fn maybe_switch(x: u32) u32 {
         else => 0,
     };
 }
+
+export fn bounded_switch(x: u32, a: u64) u64 {
+    return switch (x) {
+        0 => a +% 3,
+        1 => a *% 5,
+        2 => a ^ 0x55,
+        3 => a >> 3,
+        4 => ~a,
+        5 => helperTriple(a),
+        6 => a | 77,
+        7 => @popCount(a),
+        else => 0,
+    };
+}
+
+/// The second switch's cases are only reached through the first's.
+export fn bounded_nested_switch(x: u32, y: u64, p: *u64) u64 {
+    switch (x) {
+        0 => p.* = 3,
+        1 => p.* +%= y,
+        2 => switch (y) {
+            10 => p.* ^= 3,
+            11 => p.* *%= 7,
+            12 => p.* = helperDouble(y),
+            13 => p.* = ~p.*,
+            14 => p.* -%= 11,
+            15 => p.* |= 64,
+            else => return 1,
+        },
+        3 => p.* = helperTriple(p.*),
+        4 => p.* >>= 2,
+        5 => p.* = @byteSwap(p.*),
+        else => return 2,
+    }
+    return p.*;
+}
+
+/// Only the last case loops.
+export fn unbounded_switch_case(x: u32, a: u64) u64 {
+    return switch (x) {
+        0 => a +% 3,
+        1 => a *% 5,
+        2 => a ^ 0x55,
+        3 => a >> 3,
+        4 => ~a,
+        5 => a -% 9,
+        6 => a | 77,
+        7 => loopHelper(a),
+        else => 0,
+    };
+}
+
+export fn unbounded_switch_syscall(x: u32, a: u64) u64 {
+    return switch (x) {
+        0 => a +% 3,
+        1 => a *% 5,
+        2 => a ^ 0x55,
+        3 => linux.syscall0(.getpid),
+        4 => ~a,
+        5 => a -% 9,
+        else => 0,
+    };
+}
+
+/// An interpreter: a switch in a loop.
+export fn unbounded_interpreter(program: zigo.Bytes) u64 {
+    var a: u64 = 1;
+    for (program.slice()) |op| {
+        switch (op) {
+            0 => a +%= 3,
+            1 => a *%= 5,
+            2 => a ^= 0x55,
+            3 => a >>= 3,
+            4 => a = ~a,
+            5 => a -%= 9,
+            6 => return a,
+            else => {},
+        }
+    }
+    return a;
+}
+
+/// A state machine whose cases jump to each other, each through a jump table
+/// of its own.
+export fn unbounded_state_machine(program: [*]const u8) u64 {
+    var a: u64 = 1;
+    var i: usize = 0;
+    return sw: switch (program[0]) {
+        0 => {
+            a +%= 3;
+            i += 1;
+            continue :sw program[i];
+        },
+        1 => {
+            a *%= 5;
+            i += 2;
+            continue :sw program[i];
+        },
+        2 => {
+            a ^= 0x55;
+            i +%= a & 1;
+            continue :sw program[i];
+        },
+        3 => {
+            a = ~a;
+            i -%= 1;
+            continue :sw program[i];
+        },
+        4 => {
+            a -%= 9;
+            continue :sw program[i + 1];
+        },
+        else => a,
+    };
+}
+
+const table = [_]*const fn (u64) callconv(.c) u64{ helperDoubleC, helperLoopC };
+
+fn helperLoopC(x: u64) callconv(.c) u64 {
+    return loopHelper(x);
+}
+
+export fn unbounded_function_table(i: usize, x: u64) u64 {
+    return table[i & 1](x);
+}
+
+/// It has no loops, but makes 8^4 calls at the bottom, so it is not quick.
+fn CallTree(comptime depth: u32) type {
+    return struct {
+        noinline fn run(x: u64, p: *volatile u64) u64 {
+            if (depth == 0) {
+                p.* = x;
+                return x *% p.*;
+            }
+            var total = x;
+            inline for (0..8) |i| total = CallTree(depth - 1).run(total ^ i, p);
+            return total;
+        }
+    };
+}
+
+export fn unbounded_call_tree(x: u64) u64 {
+    var v: u64 = 0;
+    return CallTree(4).run(x, &v);
+}
+
+// Bounded, but not proven today.
 
 export fn maybe_atomic_add(p: *u64, v: u64) u64 {
     return @atomicRmw(u64, p, .Add, v, .monotonic);

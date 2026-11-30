@@ -42,7 +42,8 @@ func TestSimplify(t *testing.T) {
 	}
 }
 
-var allFeatures = []features{{}, {threadLocals: true}, {libc: true}, {threadLocals: true, libc: true}}
+var allFeatures = []features{{}, {threadLocals: true}, {libc: true}, {threadLocals: true, libc: true}, {rows: true},
+	{threadLocals: true, libc: true, rows: true}}
 
 // Each library's copy of the runtime has only what it needs, records where
 // it came from, and builds on every platform without zigo's module.
@@ -79,6 +80,7 @@ func TestRuntimeFiles(t *testing.T) {
 			"nothreadlocals_linux.go":    !f.threadLocals,
 			"libc_linux.go":              f.libc,
 			"nolibc_linux.go":            !f.libc,
+			"rows.go":                    f.rows,
 			"call_linux.go":              true,
 			"call_other.go":              true,
 		} {

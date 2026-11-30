@@ -337,38 +337,64 @@ func wrapperSource(zigVersion, pkg, importPath, lib string, exports []export, ty
 		s.comment(lines...)
 		s.blank()
 	}
+	hasRows := slices.ContainsFunc(exports, func(e export) bool { return e.rows != nil })
 	return s.print(pkg, func() []ast.Decl {
 		var std []string
+		if hasRows {
+			std = append(std, "iter")
+		}
 		if slices.ContainsFunc(exports, func(e export) bool { return e.adapter() == registerAdapter }) {
 			std = append(std, "math")
 		}
 		if slices.ContainsFunc(exports, func(e export) bool {
-			return e.adapter() == blockAdapter || slices.ContainsFunc(e.params, func(p param) bool {
+			return e.rows == nil && (e.adapter() == blockAdapter || slices.ContainsFunc(e.params, func(p param) bool {
 				return p.typ.kind == kindPointer || p.typ.kind == kindString || p.typ.kind == kindSlice
-			})
+			}))
 		}) {
 			std = append(std, "runtime", "unsafe")
+		} else if hasRows {
+			std = append(std, "unsafe")
 		}
 		decls := []ast.Decl{s.importDecl(std, []string{importPath + "/" + implDir, runtimePath(importPath)})}
 		s.blank()
 		doc := s.comment("zigoLib is the Zig library, loaded on its first call. zigoLib.Available",
 			"reports whether this platform supports it.")
 		decls = append(decls, s.varDecl(doc, "zigoLib", nil, callExpr(selector("zig", "New"), selector(implDir, "Image"))))
-		if !slices.ContainsFunc(exports, func(e export) bool { return exportedName(e.name, trim) == panicType }) {
+		alias := func(name string, doc ...string) {
+			if slices.ContainsFunc(exports, func(e export) bool { return e.goName(trim) == name }) {
+				return
+			}
 			s.blank()
-			doc := s.comment("Panic is the value of the Go panic that a panic in the library becomes. Its",
-				"ZigoPanic method is the same for every zigo library.")
-			spec := &ast.TypeSpec{Name: identAt(s.nl(), panicType), Type: selector("zig", "Panic")}
+			comment := s.comment(doc...)
+			spec := &ast.TypeSpec{Name: identAt(s.nl(), name), Type: selector("zig", name)}
 			spec.Assign = spec.Name.NamePos
-			decls = append(decls, &ast.GenDecl{Doc: doc, Tok: token.TYPE, TokPos: spec.Name.NamePos, Specs: []ast.Spec{spec}})
+			decls = append(decls, &ast.GenDecl{Doc: comment, Tok: token.TYPE, TokPos: spec.Name.NamePos, Specs: []ast.Spec{spec}})
+		}
+		alias(panicType, "Panic is the value of the Go panic that a panic in the library becomes. Its",
+			"ZigoPanic method is the same for every zigo library.")
+		if hasRows {
+			alias(errorType, "Error is an error that the library returned: its name in Zig, such as",
+				"\"OutOfMemory\". To check for one, use errors.Is(err, Error(\"OutOfMemory\")).")
 		}
 		for _, t := range types {
 			s.blank()
 			decls = append(decls, s.typeDecls(t)...)
 		}
+		raw := map[string]bool{}
+		for _, e := range exports {
+			if e.rows != nil && e.rows.rawName() != e.rows.row.goName && !raw[e.rows.rawName()] {
+				raw[e.rows.rawName()] = true
+				s.blank()
+				decls = append(decls, s.rawDecl(e.rows))
+			}
+		}
 		for _, e := range exports {
 			s.blank()
-			decls = append(decls, s.wrapper(e, trim))
+			if e.rows != nil {
+				decls = append(decls, s.rowWrapper(e, trim))
+			} else {
+				decls = append(decls, s.wrapper(e, trim))
+			}
 		}
 		return decls
 	})
@@ -511,6 +537,10 @@ func runtimePath(importPath string) string { return importPath + "/" + implDir +
 // panicType is the runtime's panic type's name in the generated package,
 // unless an exported function has the same one.
 const panicType = "Panic"
+
+// errorType is the same for its type for Zig errors, in libraries with
+// streams or bulk input.
+const errorType = "Error"
 
 // offsetName is the constant in implDir holding an export's offset.
 func offsetName(e export) string { return "Fn_" + e.name }

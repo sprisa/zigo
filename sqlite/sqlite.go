@@ -59,6 +59,13 @@ type Panic = lib.Panic
 // ErrClosed means a connection or statement has been closed.
 var ErrClosed = errors.New("sqlite: closed")
 
+// ErrBroken means that SQLite panicked earlier while using the connection.
+// What it was doing is unfinished, so its memory, and any change it was
+// making, can be in any state. Nothing calls SQLite for the connection
+// again, even to close it. So what it has open, and its locks, stay until the
+// program exits.
+var ErrBroken = errors.New("sqlite: SQLite panicked while using the connection, so it cannot be used again")
+
 // Available reports whether this platform can run SQLite.
 func Available() bool { return lib.Available() }
 
@@ -98,6 +105,11 @@ const (
 // connections can be used in parallel.
 type Conn struct {
 	db unsafe.Pointer
+	// calling is whether a call to SQLite that uses the connection is
+	// running, or panicked. Set it before each call that can do more than
+	// read a value, and clear it afterwards, with a deferred checkCall.
+	calling bool
+	broken  bool // See ErrBroken.
 	// interruptible is db while Interrupt may use it. Interrupt can run
 	// alongside anything, including Close.
 	interruptMu   sync.Mutex
@@ -157,6 +169,26 @@ func Open(name string) (*Conn, error) {
 	return c, nil
 }
 
+// checkCall marks the connection as broken if a call to SQLite panicked. It
+// does not recover, so the panic continues as if this was not there.
+func (c *Conn) checkCall() {
+	if c.calling {
+		c.broken = true
+		c.setInterruptible(nil)
+	}
+}
+
+// usable returns an error if the connection is broken or closed.
+func (c *Conn) usable() error {
+	if c.broken {
+		return ErrBroken
+	}
+	if c.db == nil {
+		return ErrClosed
+	}
+	return nil
+}
+
 // cString returns a zero-terminated copy of s.
 func cString(s string) unsafe.Pointer {
 	b := make([]byte, len(s)+1)
@@ -191,7 +223,8 @@ func (c *Conn) error(rc int32) error {
 	return &Error{Code: int(rc), Message: goString(lib.Errmsg(c.db))}
 }
 
-// Close closes the connection. Close its statements first.
+// Close closes the connection. Close its statements first. If the connection
+// is broken, what it has open stays open: see ErrBroken.
 func (c *Conn) Close() error {
 	if c.db == nil {
 		return nil
@@ -201,7 +234,15 @@ func (c *Conn) Close() error {
 	}
 	c.idle = nil
 	c.setInterruptible(nil)
-	if rc := lib.CloseV2(c.db); rc != 0 {
+	if c.broken {
+		c.db = nil
+		return nil
+	}
+	defer c.checkCall()
+	c.calling = true
+	rc := lib.CloseV2(c.db)
+	c.calling = false
+	if rc != 0 {
 		return c.error(rc)
 	}
 	c.db = nil
@@ -213,11 +254,19 @@ func (c *Conn) Close() error {
 // goroutine, at any time.
 func (c *Conn) Interrupt() {
 	c.interrupts.Add(1)
+	c.interrupt()
+}
+
+// interrupt is Interrupt, and reports whether the connection was open, and
+// not broken.
+func (c *Conn) interrupt() bool {
 	c.interruptMu.Lock()
 	defer c.interruptMu.Unlock()
-	if c.interruptible != nil {
-		lib.Interrupt(c.interruptible)
+	if c.interruptible == nil {
+		return false
 	}
+	lib.Interrupt(c.interruptible)
+	return true
 }
 
 func (c *Conn) setInterruptible(db unsafe.Pointer) {
@@ -228,7 +277,7 @@ func (c *Conn) setInterruptible(db unsafe.Pointer) {
 
 // AutoCommit reports whether the connection is outside a transaction.
 func (c *Conn) AutoCommit() bool {
-	return c.db != nil && lib.GetAutocommit(c.db) != 0
+	return c.usable() == nil && lib.GetAutocommit(c.db) != 0
 }
 
 // Exec runs the statements in a query, ignoring any rows.
@@ -285,6 +334,7 @@ func (src *source) atEnd() bool {
 // prepareNext prepares the next statement in src, or returns nil if there
 // is none.
 func (c *Conn) prepareNext(src *source) (stmt unsafe.Pointer, err error) {
+	defer c.checkCall()
 	if src.copy == nil {
 		if strings.IndexByte(src.text, 0) >= 0 {
 			return nil, errors.New("sqlite: the query has a zero byte")
@@ -296,8 +346,10 @@ func (c *Conn) prepareNext(src *source) (stmt unsafe.Pointer, err error) {
 	}
 	for stmt == nil && !src.atEnd() {
 		var end uintptr
+		c.calling = true
 		rc := lib.PrepareV3(c.db, unsafe.Add(src.copy, src.pos), int32(len(src.text)-src.pos+1),
 			preparePersistent, unsafe.Pointer(&stmt), unsafe.Pointer(&end))
+		c.calling = false
 		if rc != 0 {
 			return nil, c.error(rc)
 		}
@@ -310,8 +362,8 @@ func (c *Conn) prepareNext(src *source) (stmt unsafe.Pointer, err error) {
 
 // prepare returns the next statement in src, or nil if there is none.
 func (c *Conn) prepare(src *source) (*Stmt, error) {
-	if c.db == nil {
-		return nil, ErrClosed
+	if err := c.usable(); err != nil {
+		return nil, err
 	}
 	first := src.pos == 0
 	if first {
@@ -352,14 +404,25 @@ func (c *Conn) more(src *source) bool {
 	ahead := *src
 	stmt, err := c.prepareNext(&ahead)
 	if stmt != nil {
-		lib.Finalize(stmt)
+		c.finalize(stmt)
 	}
 	return stmt != nil || err != nil
 }
 
+// finalize finalizes a statement, unless the connection is broken.
+func (c *Conn) finalize(stmt unsafe.Pointer) {
+	if c.broken {
+		return
+	}
+	defer c.checkCall()
+	c.calling = true
+	lib.Finalize(stmt)
+	c.calling = false
+}
+
 // release keeps a closed statement for reuse, or finalizes it.
 func (c *Conn) release(s *Stmt) {
-	if c.db == nil || !s.reusable || c.maxIdle == 0 {
+	if c.db == nil || c.broken || !s.reusable || c.maxIdle == 0 {
 		s.finalize()
 		return
 	}

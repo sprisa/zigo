@@ -15,23 +15,31 @@ import (
 // microseconds and never block.
 //
 // A function is bounded if nothing it can reach loops, recurses, makes a
-// system call, calls or jumps through a pointer, or waits. Such code runs a
-// bounded number of instructions. The analysis must never call a function
-// bounded that is not: when in doubt, it says unbounded.
+// system call, calls or jumps through a pointer, or waits, and it can run at
+// most maxInstructions, with what it calls. Without loops or recursion, the
+// analysis can count them. It must never call a function bounded that is
+// not: when in doubt, it says unbounded.
 //
 // It follows control flow from each function's entry, decoding only
 // instructions that can execute, so data between instructions cannot
-// mislead it. Every cycle in a function's control flow includes a branch to
-// an address at or below its own, so the analysis treats any such branch as
-// a loop. Calls to panic entry points end the call, so they count as
-// bounded: they are recognized by name, and must also be marked noreturn in
-// the debug info.
+// mislead it. A function loops if following its control flow can reach an
+// instruction again. A branch to an earlier address is not always a loop:
+// compilers often share code, such as a return, that way. It follows a jump
+// through a register only if it is proven to use a jump table, as many
+// switches do: see registers.go.
+//
+// Calls to panic entry points end the call, so they count as bounded: they
+// are recognized by name, and must also be marked noreturn in the debug
+// info.
 
 // verdict is the analysis's conclusion about one function.
 type verdict struct {
 	bounded bool
 	// reason explains an unbounded verdict, e.g. "calls memcpy, which loops".
 	reason string
+	// most is the most instructions a bounded function can run, including
+	// in what it calls.
+	most int
 }
 
 // function's analysis states.
@@ -108,6 +116,8 @@ type instruction struct {
 	target uint64
 	// what names the instruction, for reasons.
 	what string
+	// indirect is whether it is a jump, not a call, through a register.
+	indirect bool
 }
 
 type instructionKind int
@@ -133,79 +143,232 @@ func (a *analyzer) analyzeFunction(i int) verdict {
 	if !ok || len(code) == 0 {
 		return unbounded("its code is not in the image")
 	}
-	seen := map[uint64]bool{}
-	work := []uint64{f.start}
-	push := func(addr uint64) { work = append(work, addr) }
-	var callees []uint64
-	for len(work) > 0 {
-		addr := work[len(work)-1]
-		work = work[:len(work)-1]
-		if seen[addr] {
+	// Jump tables can lead to code that nothing else does, which can have
+	// more, or change what is known at those found before. So look for them
+	// until there is nothing new. What is known can only become less, so
+	// that takes few passes.
+	g := graph{a: a, f: f, code: code, decoded: map[uint64]instruction{}, tables: map[uint64][]uint64{}}
+	for pass := 0; ; pass++ {
+		order, v := g.sort()
+		if !v.bounded {
+			return v
+		}
+		changed := false
+		if changed, v = g.findTables(order); !v.bounded {
+			return v
+		}
+		if !changed {
+			return a.callees(i, &g, order)
+		}
+		if pass == maxPasses {
+			return unbounded("it has too many jump tables")
+		}
+	}
+}
+
+// callees is the verdict on function i, which does not loop, from what it
+// calls. order must be from sort.
+func (a *analyzer) callees(i int, g *graph, order []uint64) verdict {
+	// The most instructions that can run from each one to the function's
+	// end. What follows an instruction comes before it here.
+	most := map[uint64]int{}
+	for _, addr := range slices.Backward(order) {
+		in := g.decoded[addr]
+		n := 1
+		if in.kind == call || (in.kind == jump || in.kind == branch) && !g.inside(in.target) {
+			j := a.byStart[in.target]
+			v := a.verdict(j)
+			if !v.bounded {
+				name := a.img.functions[j].name
+				if v.reason == "recursion" {
+					return unbounded("it recurses through %s", name)
+				}
+				return unbounded("it calls %s, which is unbounded: %s", name, v.reason)
+			}
+			n += v.most
+		}
+		after := 0
+		next, _ := g.next(addr)
+		for _, next := range next {
+			after = max(after, most[next])
+		}
+		most[addr] = n + after
+		if most[addr] > maxInstructions {
+			return unbounded("it can run more than %d instructions", maxInstructions)
+		}
+	}
+	return verdict{bounded: true, most: most[g.f.start]}
+}
+
+// maxInstructions is the most instructions a bounded function can run, so
+// that fast calls take at most microseconds.
+const maxInstructions = 2000
+
+// maxPasses is how many times to look for more jump tables in a function.
+const maxPasses = 50
+
+// graph is the control flow between a function's instructions.
+type graph struct {
+	a       *analyzer
+	f       function
+	code    []byte
+	decoded map[uint64]instruction
+	// tables has where each jump that uses a jump table can go. Those that
+	// are not in it have not been looked at yet, and go nowhere.
+	tables map[uint64][]uint64
+}
+
+func (g *graph) inside(addr uint64) bool { return addr >= g.f.start && addr < g.f.end }
+
+// next returns the instructions that can run straight after the one at
+// addr. The verdict is bounded unless that cannot be known, or the
+// instruction itself is not.
+func (g *graph) next(addr uint64) ([]uint64, verdict) {
+	in, ok := g.decoded[addr]
+	if !ok {
+		var err error
+		if in, err = g.a.decode(g.code[addr-g.f.start:], addr); err != nil {
+			return nil, unbounded("it has an instruction zigo cannot decode at %#x", addr)
+		}
+		g.decoded[addr] = in
+	}
+	fine := verdict{bounded: true}
+	var next []uint64
+	after := addr + uint64(in.size)
+	continues := in.kind == plain || in.kind == branch || in.kind == call && !g.a.noreturn(in.target)
+	if continues {
+		if after >= g.f.end {
+			return nil, unbounded("it runs past its end")
+		}
+		next = append(next, after)
+	}
+	_, known := g.a.byStart[in.target]
+	switch in.kind {
+	case jump, branch:
+		if g.inside(in.target) {
+			next = append(next, in.target)
+		} else if !known {
+			return nil, unbounded("it jumps outside any known function at %#x", addr)
+		} // Otherwise, it is a tail call.
+	case call:
+		if !known {
+			return nil, unbounded("it calls an address that is not a function start, at %#x", addr)
+		}
+	case stop:
+		if !in.indirect {
+			return nil, unbounded("%s", in.what)
+		}
+		next = g.tables[addr]
+	}
+	return next, fine
+}
+
+// sort returns every instruction that can run, so far as tables say, with
+// each after all those that can run before it. If there is no such order,
+// the function loops.
+func (g *graph) sort() ([]uint64, verdict) {
+	// This is a depth-first search, which leaves each instruction after
+	// everything that can follow it.
+	type step struct {
+		addr uint64
+		next []uint64 // Those still to look at.
+	}
+	state := map[uint64]int{}
+	var order []uint64
+	var path []step
+	enter := func(addr uint64) verdict {
+		next, v := g.next(addr)
+		if v.bounded {
+			state[addr] = visiting
+			path = append(path, step{addr, next})
+		}
+		return v
+	}
+	if v := enter(g.f.start); !v.bounded {
+		return nil, v
+	}
+	for len(path) > 0 {
+		last := &path[len(path)-1]
+		if len(last.next) == 0 {
+			state[last.addr] = done
+			order = append(order, last.addr)
+			path = path[:len(path)-1]
 			continue
 		}
-		seen[addr] = true
-		if addr < f.start || addr >= f.end {
-			return unbounded("its control flow leaves the function at %#x", addr)
+		addr := last.next[0]
+		last.next = last.next[1:]
+		switch state[addr] {
+		case visiting:
+			return nil, unbounded("it loops")
+		case unvisited:
+			if v := enter(addr); !v.bounded {
+				return nil, v
+			}
 		}
-		in, err := a.decode(code[addr-f.start:], addr)
-		if err != nil {
-			return unbounded("it has an instruction zigo cannot decode at %#x", addr)
-		}
-		next := addr + uint64(in.size)
-		inside := func(t uint64) bool { return t >= f.start && t < f.end }
+	}
+	slices.Reverse(order)
+	return order, verdict{bounded: true}
+}
+
+// findTables works out where each jump through a register can go, and
+// reports whether that is different from what tables has, which it updates.
+// order must be from sort.
+func (g *graph) findTables(order []uint64) (changed bool, v verdict) {
+	v = verdict{bounded: true}
+	if !slices.ContainsFunc(order, func(addr uint64) bool { return g.decoded[addr].indirect }) {
+		return false, v
+	}
+	t := newTracker(g.a.img, g.a.goarch, g.f.start)
+	for _, addr := range order {
+		in, code, regs := g.decoded[addr], g.code[addr-g.f.start:], t.take(addr)
+		after := addr + uint64(in.size)
 		switch in.kind {
 		case plain:
-			if next >= f.end {
-				return unbounded("it runs past its end")
+			t.plain(code, addr, regs)
+			t.add(after, regs)
+		case jump:
+			if g.inside(in.target) {
+				t.add(in.target, regs)
 			}
-			push(next)
-		case jump, branch:
-			if inside(in.target) {
-				if in.target <= addr {
-					return unbounded("it loops")
-				}
-				push(in.target)
-			} else if _, ok := a.byStart[in.target]; ok {
-				callees = append(callees, in.target) // A tail call.
-			} else {
-				return unbounded("it jumps outside any known function at %#x", addr)
-			}
-			if in.kind == branch {
-				if next >= f.end {
-					return unbounded("it runs past its end")
-				}
-				push(next)
+		case branch:
+			taken, not := t.branch(code, regs)
+			t.add(after, not)
+			if g.inside(in.target) {
+				t.add(in.target, taken)
 			}
 		case call:
-			callee, ok := a.byStart[in.target]
-			if !ok {
-				return unbounded("it calls an address that is not a function start, at %#x", addr)
+			if !g.a.noreturn(in.target) {
+				t.forgetAll(regs)
+				t.add(after, regs)
 			}
-			callees = append(callees, in.target)
-			if a.img.noreturn[a.img.functions[callee].start] {
-				continue // The callee never returns here.
-			}
-			if next >= f.end {
-				return unbounded("it runs past its end")
-			}
-			push(next)
-		case ret, trap:
 		case stop:
-			return unbounded("%s", in.what)
-		}
-	}
-	slices.Sort(callees)
-	for _, c := range slices.Compact(callees) {
-		j := a.byStart[c]
-		if v := a.verdict(j); !v.bounded {
-			name := a.img.functions[j].name
-			if v.reason == "recursion" {
-				return unbounded("it recurses through %s", name)
+			targets, ok := t.jumpTargets(code, regs)
+			if !ok {
+				return false, unbounded("%s", in.what)
 			}
-			return unbounded("it calls %s, which is unbounded: %s", name, v.reason)
+			if !slices.ContainsFunc(targets, func(addr uint64) bool { return !g.inside(addr) }) {
+				// Those that are new are not in order, so they wait for
+				// another pass.
+				for _, target := range g.tables[addr] {
+					t.add(target, regs)
+				}
+			} else {
+				return false, unbounded("its jump table at %#x may leave the function", addr)
+			}
+			if !slices.Equal(targets, g.tables[addr]) {
+				g.tables[addr] = targets
+				changed = true
+			}
 		}
 	}
-	return verdict{bounded: true}
+	return changed, v
+}
+
+// noreturn reports whether addr is the start of a function that never
+// returns.
+func (a *analyzer) noreturn(addr uint64) bool {
+	_, ok := a.byStart[addr]
+	return ok && a.img.noreturn[addr]
 }
 
 func (a *analyzer) decode(code []byte, addr uint64) (instruction, error) {
@@ -258,6 +421,7 @@ func decodeARM64(code []byte, addr uint64) (instruction, error) {
 			in.kind = ret
 		} else {
 			in.kind, in.what = stop, "it jumps or calls through a register"
+			in.indirect = w&0xfffffc1f == 0xd61f0000 // BR
 		}
 	case w&0xfffff01f == 0xd503201f: // HINT: NOP, YIELD, WFE, WFI, SEV, pointer authentication...
 		if op := (w >> 5) & 0x7f; op == 2 || op == 3 { // WFE, WFI
@@ -295,6 +459,8 @@ func decodeAMD64(code []byte, addr uint64) (instruction, error) {
 	case x86asm.JMP:
 		t, ok := target()
 		if !ok {
+			_, bits := gpr(inst.Args[0])
+			in.indirect = bits == 64
 			return stopWith("it jumps through a register or memory")
 		}
 		in.kind, in.target = jump, t
@@ -383,10 +549,14 @@ func fastPath(exports []export, images map[string]*image, mode string, patterns 
 			}
 		}
 		forced := slices.ContainsFunc(patterns, func(p string) bool { return matchName(p, e.name) })
-		switch mode {
-		case "fast":
+		switch {
+		case e.rows != nil:
+			// A batch is too long for a fast call, and has few calls to save.
+			e.fast = false
+			continue
+		case mode == "fast":
 			e.fast = true
-		case "auto":
+		case mode == "auto":
 			e.fast = e.bounded || forced
 		default:
 			e.fast = forced

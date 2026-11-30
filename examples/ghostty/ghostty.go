@@ -8,11 +8,12 @@
 // example: see readme/main.go.
 package ghostty
 
-//go:generate go run ../.. -export ghostty_ -trim ghostty_ .
+//go:generate go run ../.. -export ghostty_ -trim ghostty_ -add cells.zig .
 
 import (
 	"errors"
 	"fmt"
+	"iter"
 	"runtime"
 	"unsafe"
 
@@ -97,6 +98,33 @@ func (t *Terminal) Close() error {
 		t.t = nil
 	}
 	return nil
+}
+
+// Cells returns the cells on the screen, a row at a time from the top. Each
+// loop over them reads the terminal at its start.
+func (t *Terminal) Cells() iter.Seq2[Cell, error] {
+	return func(yield func(Cell, error) bool) {
+		if t.t == nil {
+			yield(Cell{}, errClosed)
+			return
+		}
+		var state, cells unsafe.Pointer
+		if r := RenderStateNew(nil, unsafe.Pointer(&state)); r != resultSuccess {
+			yield(Cell{}, resultError("render_state_new", r))
+			return
+		}
+		defer RenderStateFree(state)
+		if r := RenderStateUpdate(state, t.t); r != resultSuccess {
+			yield(Cell{}, resultError("render_state_update", r))
+			return
+		}
+		if !CellsNew(state, unsafe.Pointer(&cells)) {
+			yield(Cell{}, errors.New("ghostty: cannot read the cells"))
+			return
+		}
+		defer CellsFree(cells)
+		ReadCells(cells)(yield)
+	}
 }
 
 // OutputFormat is a Formatter's output format. libghostty calls it

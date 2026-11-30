@@ -739,8 +739,8 @@ func (t *cType) goFields() []string {
 	return names
 }
 
-// nameTypes gives the structs and unions that exports pass by value, and
-// those in them, Go names, and returns one of each.
+// nameTypes gives the structs and unions that exports pass by value, those
+// in them, and the rows of streams and bulk input, Go names, and returns one of each.
 //
 // A type's name is the last part of its Zig or C name, after as many of the
 // parts before it as it takes to have at least 2 letters and be unique. Zig's
@@ -748,8 +748,11 @@ func (t *cType) goFields() []string {
 // name of the first function that uses them, and the parameter's.
 func nameTypes(exports []export, trim string) []*cType {
 	taken := map[string]bool{panicType: true}
+	if slices.ContainsFunc(exports, func(e export) bool { return e.rows != nil }) {
+		taken[errorType] = true
+	}
 	for _, e := range exports {
-		taken[exportedName(e.name, trim)] = true
+		taken[e.goName(trim)] = true
 	}
 	var all []*cType
 	names := map[string]string{} // By the type's name and shape.
@@ -785,7 +788,11 @@ func nameTypes(exports []export, trim string) []*cType {
 	}
 	for i := range exports {
 		e := &exports[i]
-		function := exportedName(e.name, trim)
+		function := e.goName(trim)
+		if e.rows != nil {
+			visit(e.rows.row, function+"Row")
+			continue
+		}
 		for j := range e.params {
 			if p := &e.params[j]; p.typ.kind == kindStruct {
 				visit(p.typ.ctype, function+exportedName(paramName(p.name, j), ""))

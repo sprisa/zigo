@@ -101,6 +101,9 @@ func TestExamplesUpToDate(t *testing.T) {
 			input := c.input
 			if strings.HasPrefix(dir, "examples") {
 				input = filepath.Join(dir, input)
+				if c.add != "" {
+					c.add = filepath.Join(dir, c.add)
+				}
 			}
 			start := time.Now()
 			if err := generate(input, out, filepath.Base(dir), c.options, false); err != nil {
@@ -157,11 +160,12 @@ func TestExamplesUpToDate(t *testing.T) {
 // fails TestExamplesUpToDate; raise the budget only on purpose.
 var peakMemoryBudget = map[string]int64{
 	"basic":       512 << 20, // 430 MiB cold, building compiler-rt
+	"streams":     512 << 20,
 	"threadlocal": 512 << 20,
 	"fastmode":    512 << 20,
 	"libc":        640 << 20,  // 430 MiB cold, building compiler-rt and libc
 	"portable":    640 << 20,  // Also builds libc, with another layout
-	"byvalue":     640 << 20,  // 400 MiB cold
+	"byvalue":     2560 << 20, // 1.7 GiB cold on Linux, 400 MiB on macOS
 	"ghostty":     2 << 30,    // 1.2 GiB cold
 	"sqlite/lib":  2560 << 20, // 1.7 GiB cold on Linux, 1 GiB on macOS
 }

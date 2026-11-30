@@ -36,6 +36,8 @@ type stack struct {
 	// id identifies the stack to libc, as a thread ID would a thread: for
 	// example, as the owner of a recursive mutex. See firstStackID.
 	id uint32
+	// pool is the only one that uses it: its setup prepared it.
+	pool *stackPool
 }
 
 // firstStackID is above every thread ID Linux can assign (at most 1<<22), so
@@ -80,14 +82,6 @@ type stackPool struct {
 	// setup prepares each new stack, or is nil.
 	setup func(*stack)
 
-	// local holds one spare stack per P. Calls on different Ps then neither
-	// contend for mu nor pass stacks, and the data cached with them, between
-	// cores. The padding keeps each on its own cache lines.
-	local [256]struct {
-		s atomic.Pointer[stack]
-		_ [120]byte
-	}
-
 	mu   sync.Mutex
 	free []*stack
 
@@ -106,23 +100,40 @@ type platform struct {
 // pool, whose stacks hold libc's per-thread data.
 var sharedStacks stackPool
 
+// spares has a spare stack for each P. Calls on different Ps then neither
+// contend for a pool's mu nor pass stacks, and the data cached with them,
+// between cores. The padding keeps each on its own cache lines.
+//
+// All pools share it, so each takes only its own stacks from it. Nearly
+// always, there is only one, since each library has its own copy of this
+// package. With spares in the pool instead, regular calls took about twice
+// as long when several goroutines made them at once. That did not depend on
+// where in memory they were, and it is not clear why, so measure any change
+// to this with several goroutines.
+var spares [256]struct {
+	spareStack
+	_ [120]byte
+}
+
 func (p *stackPool) get() *stack {
-	if pid := procPin(); pid < len(p.local) {
-		if s := p.local[pid].s.Swap(nil); s != nil {
-			procUnpin()
-			return s
-		}
+	var s *stack
+	if pid := procPin(); pid < len(spares) {
+		s = spares[pid].take(p)
 	}
 	procUnpin()
+	if s != nil {
+		return s
+	}
 	p.mu.Lock()
 	if n := len(p.free); n > 0 {
-		s := p.free[n-1]
+		s = p.free[n-1]
 		p.free = p.free[:n-1]
 		p.mu.Unlock()
 		return s
 	}
 	p.mu.Unlock()
-	s := newStack()
+	s = newStack()
+	s.pool = p
 	if p.setup != nil {
 		p.setup(s)
 	}
@@ -130,14 +141,17 @@ func (p *stackPool) get() *stack {
 }
 
 func (p *stackPool) put(s *stack) {
-	if pid := procPin(); pid < len(p.local) && p.local[pid].s.CompareAndSwap(nil, s) {
-		procUnpin()
-		return
+	// What was there can be another pool's.
+	if pid := procPin(); pid < len(spares) {
+		s = spares[pid].swap(s)
 	}
 	procUnpin()
-	p.mu.Lock()
-	p.free = append(p.free, s)
-	p.mu.Unlock()
+	if s == nil {
+		return
+	}
+	s.pool.mu.Lock()
+	s.pool.free = append(s.pool.free, s)
+	s.pool.mu.Unlock()
 }
 
 // panicInfo returns the panic record, which the call routine writes just
