@@ -489,7 +489,7 @@ Memory use is close to cgo's. Zig's stacks are not part of Go's heap, so they do
 
 ```sh
 go generate ./examples/...   # needs Zig
-go test ./...                # also regenerates every example and checks it is up to date
+go test -timeout 30m ./...   # also regenerates every example and checks it is up to date
 
 (cd sqlite/lib && go generate) && (cd sqlite && go test ./...)   # SQLite, a module of its own
 ```

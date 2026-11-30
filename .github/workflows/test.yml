@@ -24,9 +24,9 @@ jobs:
           - arch: arm64
             runner: ubuntu-24.04-arm
     runs-on: ${{ matrix.runner }}
-    # Regenerating examples/ghostty builds Ghostty three times when Zig's
-    # cache is cold.
-    timeout-minutes: 40
+    # Regenerating examples/ghostty builds Ghostty five times when Zig's
+    # cache is cold: once for signatures, and once for each platform.
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -43,7 +43,8 @@ jobs:
       - name: Test without cgo
         run: |
           printf '| Example | Arch | Build time | Peak memory |\n| --- | --- | --- | --- |\n' >> "$GITHUB_STEP_SUMMARY"
-          CGO_ENABLED=0 go test -count=1 -v ./...
+          # That can take longer than go test's default of 10 minutes.
+          CGO_ENABLED=0 go test -timeout 30m -count=1 -v ./...
       # Under cgo, zigo blocks signals around calls into libraries with
       # threadlocal variables: a different path from the run above.
       - name: Test with the race detector
