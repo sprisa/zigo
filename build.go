@@ -20,6 +20,11 @@ import (
 //go:embed zig/zigo.zig
 var zigoSource string
 
+// rowsSource is the part of that module for streams and bulk input.
+//
+//go:embed zig/rows.zig
+var rowsSource string
+
 // memorySource is the source of the memory and string functions zigo
 // replaces.
 //
@@ -54,6 +59,8 @@ type options struct {
 	// Build mode: run a project's build.zig and link the library it installs.
 	libPattern string
 	defines    []string
+	// add is a Zig file to add to the library, or "".
+	add string
 	// importPath is the output package's import path, found from go.mod
 	// when empty.
 	importPath string
@@ -146,7 +153,7 @@ func compile(work, src string, t target, lib, module string, o options) (string,
 
 // buildProject runs the project's build.zig for t, and returns the static
 // library it installs, the objects in it, zigo's support object to link with
-// it, and the library's exported functions.
+// it, which includes o.add, and the functions the library and o.add export.
 func buildProject(work, src string, t target, dir string, o options) (lib string, members []string, support string, exports []string, err error) {
 	prefix := filepath.Join(work, t.goarch+"-install")
 	args := []string{"build", "--prefix", prefix,
@@ -172,6 +179,22 @@ func buildProject(work, src string, t target, dir string, o options) (lib string
 	}
 	lib = matches[0]
 
+	members, exports, err = extractArchive(filepath.Join(work, t.goarch+"-members"), lib, o.exportPrefix)
+	if err != nil {
+		return "", nil, "", nil, err
+	}
+	if o.add != "" {
+		// -export is for leaving out the project's functions.
+		o.exportPrefix = ""
+		support, added, err := compile(work, src, t, o.add, moduleName(o.add), o)
+		if err != nil {
+			return "", nil, "", nil, err
+		}
+		exports = append(exports, added...)
+		slices.Sort(exports)
+		return lib, members, support, slices.Compact(exports), nil
+	}
+
 	support = filepath.Join(work, t.goarch+"-support.o")
 	args = append([]string{"build-obj"}, compileFlags(t, o.optimize, false)...)
 	args = append(args, "--dep", "zigo", "-Mroot="+filepath.Join(src, "support.zig"),
@@ -179,9 +202,7 @@ func buildProject(work, src string, t target, dir string, o options) (lib string
 	if err := run("", t.goarch+" "+o.optimize+" support", "zig", args...); err != nil {
 		return "", nil, "", nil, err
 	}
-
-	members, exports, err = extractArchive(filepath.Join(work, t.goarch+"-members"), lib, o.exportPrefix)
-	return lib, members, support, exports, err
+	return lib, members, support, exports, nil
 }
 
 // extractArchive extracts a static library's members into dir, and returns
@@ -373,8 +394,8 @@ func definedSymbols(path string) (map[string]bool, error) {
 	return defined, nil
 }
 
-// objectSymbols returns an object's exported functions named with prefix,
-// and the symbols it references that nothing defines.
+// objectSymbols returns an object's exported functions named with prefix, or
+// for streams and bulk input, and the symbols it references that nothing defines.
 func objectSymbols(path, prefix string) (exports, undefined []string, err error) {
 	f, err := elf.Open(path)
 	if err != nil {
@@ -394,7 +415,7 @@ func objectSymbols(path, prefix string) (exports, undefined []string, err error)
 			s.Name != "__tls_get_addr":
 			undefined = append(undefined, s.Name)
 		case s.Section != elf.SHN_UNDEF && elf.ST_TYPE(s.Info) == elf.STT_FUNC &&
-			bind == elf.STB_GLOBAL && vis == elf.STV_DEFAULT && strings.HasPrefix(s.Name, prefix):
+			bind == elf.STB_GLOBAL && vis == elf.STV_DEFAULT && (strings.HasPrefix(s.Name, prefix) || isRowSymbol(s.Name)):
 			// `export fn`: compiler-rt's functions are weak and hidden.
 			exports = append(exports, s.Name)
 		}
@@ -413,19 +434,20 @@ func cacheDir() (string, error) {
 	return dir, os.MkdirAll(dir, 0o755)
 }
 
-// writeSupport writes zigo's Zig modules, and the layout they use, into a directory named after their
-// contents, under zigo's cache directory, and returns it. Zig's cache
-// keys on source paths, so a stable directory lets later runs reuse the
-// compiled code instead of rebuilding it.
+// writeSupport writes zigo's Zig modules, and the layout they use, into a
+// directory named after their contents, under zigo's cache directory, and
+// returns it. Zig's cache keys on source paths, so a stable directory lets
+// later runs reuse the compiled code instead of rebuilding it.
 func writeSupport(module string, l layout) (string, error) {
 	files := map[string]string{
 		"layout.zig":  l.zigSource(),
+		"rows.zig":    rowsSource,
 		"zigo.zig":    zigoSource,
 		"root.zig":    fmt.Sprintf(rootSource, module),
 		"support.zig": supportRootSource,
 	}
 	h := sha256.New()
-	for _, name := range []string{"layout.zig", "zigo.zig", "root.zig", "support.zig"} {
+	for _, name := range []string{"layout.zig", "rows.zig", "zigo.zig", "root.zig", "support.zig"} {
 		fmt.Fprintf(h, "%s\x00%s\x00", name, files[name])
 	}
 	cache, err := cacheDir()

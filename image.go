@@ -27,7 +27,9 @@ type image struct {
 	skipped    []skipped
 	// signatures are what the debug info has of exported functions'
 	// signatures, by name, if zigo reads them only to check them.
-	signatures   map[string]export
+	signatures map[string]export
+	// rowFuncs are its streams and bulk input functions, by symbol.
+	rowFuncs     map[string]*rowFunc
 	threadLocals *threadLocalSegment
 	// libcInit and threadInit are the addresses of libc's setup functions,
 	// or 0 without libc.

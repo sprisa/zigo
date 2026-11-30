@@ -19,6 +19,8 @@ type export struct {
 	debugName string
 	zig       bool // Whether Zig compiled it, rather than a C compiler.
 
+	rows *rowFunc // For a stream or bulk input function, or nil.
+
 	unsupported string // Why zigo cannot call it, if it cannot.
 	fast        bool   // Call it without the scheduler handoff.
 	// bounded reports whether the analysis proved it bounded on every
@@ -66,6 +68,14 @@ func (e export) describe() string {
 		s += " " + e.result.name
 	}
 	return s
+}
+
+// goName is e's name in Go. trim is removed from the front first.
+func (e export) goName(trim string) string {
+	if e.rows != nil {
+		return exportedName(e.rows.name, trim)
+	}
+	return exportedName(e.name, trim)
 }
 
 // registers returns how many argument registers t takes.

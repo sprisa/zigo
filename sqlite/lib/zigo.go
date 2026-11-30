@@ -29,8 +29,7 @@ type Panic = zig.Panic
 // AggregateContext calls the Zig function sqlite3_aggregate_context.
 func AggregateContext(p unsafe.Pointer, nByte int32) uintptr {
 	// Regular path: on amd64, it calls createAggContext, which is unbounded:
-	// it calls vdbeMemClearExternAndSetNull, which is unbounded: it calls
-	// through a register or memory.
+	// it calls compiler_rt.fastMemset, which is unbounded: it loops.
 	zigoR := zigoLib.Call2(__zigo__.Fn_sqlite3_aggregate_context, zig.Ptr(p), uintptr(nByte))
 	runtime.KeepAlive(p)
 	return zigoR
@@ -225,7 +224,7 @@ func BindText64(pStmt unsafe.Pointer, i int32, zData unsafe.Pointer, nData uint6
 
 // BindValue calls the Zig function sqlite3_bind_value.
 func BindValue(pStmt unsafe.Pointer, i int32, pValue unsafe.Pointer) int32 {
-	// Regular path: on amd64, it jumps through a register or memory.
+	// Regular path: on amd64, it calls through a register or memory.
 	zigoR := zigoLib.Call3(__zigo__.Fn_sqlite3_bind_value, zig.Ptr(pStmt), uintptr(i), zig.Ptr(pValue))
 	runtime.KeepAlive(pStmt)
 	runtime.KeepAlive(pValue)
@@ -613,7 +612,7 @@ func CompileoptionUsed(zOptName unsafe.Pointer) int32 {
 // Complete calls the Zig function sqlite3_complete.
 func Complete(zSql unsafe.Pointer) int32 {
 	// Regular path: on amd64, it calls sqlite3_incomplete, which is unbounded:
-	// it jumps through a register or memory.
+	// it loops.
 	zigoR := zigoLib.Call1(__zigo__.Fn_sqlite3_complete, zig.Ptr(zSql))
 	runtime.KeepAlive(zSql)
 	return int32(zigoR)
@@ -621,7 +620,8 @@ func Complete(zSql unsafe.Pointer) int32 {
 
 // Complete16 calls the Zig function sqlite3_complete16.
 func Complete16(zSql unsafe.Pointer) int32 {
-	// Regular path: on amd64, it loops.
+	// Regular path: on amd64, it calls sqlite3DbFreeNN, which is unbounded: it
+	// calls through a register or memory.
 	zigoR := zigoLib.Call1(__zigo__.Fn_sqlite3_complete16, zig.Ptr(zSql))
 	runtime.KeepAlive(zSql)
 	return int32(zigoR)
@@ -629,7 +629,7 @@ func Complete16(zSql unsafe.Pointer) int32 {
 
 // Config calls the Zig function sqlite3_config.
 func Config(op int32) int32 {
-	// Regular path: on amd64, it jumps through a register or memory.
+	// Regular path: on amd64, it recurses through sqlite3_config.
 	return int32(zigoLib.Call1(__zigo__.Fn_sqlite3_config, uintptr(op)))
 }
 
@@ -938,7 +938,7 @@ func DbStatus64(db unsafe.Pointer, op int32, pCurrent *int64, pHighwtr *int64, r
 
 // DeclareVtab calls the Zig function sqlite3_declare_vtab.
 func DeclareVtab(db unsafe.Pointer, zCreateTable unsafe.Pointer) int32 {
-	// Regular path: on amd64, it loops.
+	// Regular path: on amd64, it calls through a register or memory.
 	zigoR := zigoLib.Call2(__zigo__.Fn_sqlite3_declare_vtab, zig.Ptr(db), zig.Ptr(zCreateTable))
 	runtime.KeepAlive(db)
 	runtime.KeepAlive(zCreateTable)
@@ -1095,14 +1095,14 @@ func Free(p unsafe.Pointer) {
 
 // FreeFilename calls the Zig function sqlite3_free_filename.
 func FreeFilename(p unsafe.Pointer) {
-	// Regular path: on amd64, it loops.
+	// Regular path: on amd64, it calls through a register or memory.
 	zigoLib.Call1(__zigo__.Fn_sqlite3_free_filename, zig.Ptr(p))
 	runtime.KeepAlive(p)
 }
 
 // FreeTable calls the Zig function sqlite3_free_table.
 func FreeTable(azResult unsafe.Pointer) {
-	// Regular path: on amd64, it loops.
+	// Regular path: on amd64, it calls through a register or memory.
 	zigoLib.Call1(__zigo__.Fn_sqlite3_free_table, zig.Ptr(azResult))
 	runtime.KeepAlive(azResult)
 }
@@ -1153,7 +1153,7 @@ func HardHeapLimit64(n int64) int64 {
 
 // Incomplete calls the Zig function sqlite3_incomplete.
 func Incomplete(zSql unsafe.Pointer) int64 {
-	// Regular path: on amd64, it jumps through a register or memory.
+	// Regular path: on amd64, it loops.
 	zigoR := zigoLib.Call1(__zigo__.Fn_sqlite3_incomplete, zig.Ptr(zSql))
 	runtime.KeepAlive(zSql)
 	return int64(zigoR)
@@ -1248,7 +1248,8 @@ func Malloc(n int32) uintptr {
 
 // Malloc64 calls the Zig function sqlite3_malloc64.
 func Malloc64(n uint64) uintptr {
-	// Regular path: on amd64, it loops.
+	// Regular path: on amd64, it calls sqlite3Malloc, which is unbounded: it
+	// calls through a register or memory.
 	return zigoLib.Call1(__zigo__.Fn_sqlite3_malloc64, uintptr(n))
 }
 
@@ -1266,7 +1267,9 @@ func MemoryUsed() int64 {
 
 // Mprintf calls the Zig function sqlite3_mprintf.
 func Mprintf(zFormat unsafe.Pointer) uintptr {
-	// Regular path: on amd64, it loops.
+	// Regular path: on amd64, it calls strAccumFinishRealloc, which is
+	// unbounded: it calls compiler_rt.memcpy.memcpyFast, which is unbounded:
+	// it loops.
 	zigoR := zigoLib.Call1(__zigo__.Fn_sqlite3_mprintf, zig.Ptr(zFormat))
 	runtime.KeepAlive(zFormat)
 	return zigoR
@@ -1336,7 +1339,8 @@ func Open(zFilename unsafe.Pointer, ppDb unsafe.Pointer) int32 {
 
 // Open16 calls the Zig function sqlite3_open16.
 func Open16(zFilename unsafe.Pointer, ppDb unsafe.Pointer) int32 {
-	// Regular path: on amd64, it loops.
+	// Regular path: on amd64, it calls sqlite3DbFreeNN, which is unbounded: it
+	// calls through a register or memory.
 	zigoR := zigoLib.Call2(__zigo__.Fn_sqlite3_open16, zig.Ptr(zFilename), zig.Ptr(ppDb))
 	runtime.KeepAlive(zFilename)
 	runtime.KeepAlive(ppDb)
@@ -1390,7 +1394,7 @@ func Prepare(db unsafe.Pointer, zSql unsafe.Pointer, nBytes int32, ppStmt unsafe
 // Prepare16 calls the Zig function sqlite3_prepare16.
 func Prepare16(db unsafe.Pointer, zSql unsafe.Pointer, nBytes int32, ppStmt unsafe.Pointer, pzTail unsafe.Pointer) int32 {
 	// Regular path: on amd64, it calls sqlite3Prepare16, which is unbounded:
-	// it loops.
+	// it calls through a register or memory.
 	zigoR := zigoLib.Call5(__zigo__.Fn_sqlite3_prepare16, zig.Ptr(db), zig.Ptr(zSql), uintptr(nBytes), zig.Ptr(ppStmt), zig.Ptr(pzTail))
 	runtime.KeepAlive(db)
 	runtime.KeepAlive(zSql)
@@ -1402,7 +1406,7 @@ func Prepare16(db unsafe.Pointer, zSql unsafe.Pointer, nBytes int32, ppStmt unsa
 // Prepare16V2 calls the Zig function sqlite3_prepare16_v2.
 func Prepare16V2(db unsafe.Pointer, zSql unsafe.Pointer, nBytes int32, ppStmt unsafe.Pointer, pzTail unsafe.Pointer) int32 {
 	// Regular path: on amd64, it calls sqlite3Prepare16, which is unbounded:
-	// it loops.
+	// it calls through a register or memory.
 	zigoR := zigoLib.Call5(__zigo__.Fn_sqlite3_prepare16_v2, zig.Ptr(db), zig.Ptr(zSql), uintptr(nBytes), zig.Ptr(ppStmt), zig.Ptr(pzTail))
 	runtime.KeepAlive(db)
 	runtime.KeepAlive(zSql)
@@ -1414,7 +1418,7 @@ func Prepare16V2(db unsafe.Pointer, zSql unsafe.Pointer, nBytes int32, ppStmt un
 // Prepare16V3 calls the Zig function sqlite3_prepare16_v3.
 func Prepare16V3(db unsafe.Pointer, zSql unsafe.Pointer, nBytes int32, prepFlags uint32, ppStmt unsafe.Pointer, pzTail unsafe.Pointer) int32 {
 	// Regular path: on amd64, it calls sqlite3Prepare16, which is unbounded:
-	// it loops.
+	// it calls through a register or memory.
 	zigoR := zigoLib.Call6(__zigo__.Fn_sqlite3_prepare16_v3, zig.Ptr(db), zig.Ptr(zSql), uintptr(nBytes), uintptr(prepFlags), zig.Ptr(ppStmt), zig.Ptr(pzTail))
 	runtime.KeepAlive(db)
 	runtime.KeepAlive(zSql)
@@ -1456,7 +1460,8 @@ func Randomness(N int32, pBuf unsafe.Pointer) {
 
 // Realloc calls the Zig function sqlite3_realloc.
 func Realloc(pOld unsafe.Pointer, n int32) uintptr {
-	// Regular path: on amd64, it loops.
+	// Regular path: on amd64, it calls sqlite3Realloc, which is unbounded: it
+	// calls through a register or memory.
 	zigoR := zigoLib.Call2(__zigo__.Fn_sqlite3_realloc, zig.Ptr(pOld), uintptr(n))
 	runtime.KeepAlive(pOld)
 	return zigoR
@@ -1464,7 +1469,8 @@ func Realloc(pOld unsafe.Pointer, n int32) uintptr {
 
 // Realloc64 calls the Zig function sqlite3_realloc64.
 func Realloc64(pOld unsafe.Pointer, n uint64) uintptr {
-	// Regular path: on amd64, it loops.
+	// Regular path: on amd64, it calls sqlite3Realloc, which is unbounded: it
+	// calls through a register or memory.
 	zigoR := zigoLib.Call2(__zigo__.Fn_sqlite3_realloc64, zig.Ptr(pOld), uintptr(n))
 	runtime.KeepAlive(pOld)
 	return zigoR
@@ -1493,7 +1499,8 @@ func ResetAutoExtension() {
 // ResultBlob calls the Zig function sqlite3_result_blob.
 func ResultBlob(pCtx unsafe.Pointer, z unsafe.Pointer, n int32, xDel unsafe.Pointer) {
 	// Regular path: on amd64, it calls setResultStrOrError, which is
-	// unbounded: it loops.
+	// unbounded: it calls sqlite3VdbeMemSetStr, which is unbounded: it calls
+	// through a register or memory.
 	zigoLib.Call4(__zigo__.Fn_sqlite3_result_blob, zig.Ptr(pCtx), zig.Ptr(z), uintptr(n), zig.Ptr(xDel))
 	runtime.KeepAlive(pCtx)
 	runtime.KeepAlive(z)
@@ -1539,7 +1546,8 @@ func ResultError16(pCtx unsafe.Pointer, z unsafe.Pointer, n int32) {
 // ResultErrorCode calls the Zig function sqlite3_result_error_code.
 func ResultErrorCode(pCtx unsafe.Pointer, errCode int32) {
 	// Regular path: on amd64, it calls setResultStrOrError, which is
-	// unbounded: it loops.
+	// unbounded: it calls sqlite3VdbeMemSetStr, which is unbounded: it calls
+	// through a register or memory.
 	zigoLib.Call2(__zigo__.Fn_sqlite3_result_error_code, zig.Ptr(pCtx), uintptr(errCode))
 	runtime.KeepAlive(pCtx)
 }
@@ -1599,7 +1607,8 @@ func ResultPointer(pCtx unsafe.Pointer, pPtr unsafe.Pointer, zPType unsafe.Point
 
 // ResultStr calls the Zig function sqlite3_result_str.
 func ResultStr(pCtx unsafe.Pointer, pStr unsafe.Pointer, eOwn int32) {
-	// Regular path: on amd64, it loops.
+	// Regular path: on amd64, it calls sqlite3_str_free, which is unbounded:
+	// it calls through a register or memory.
 	zigoLib.Call3(__zigo__.Fn_sqlite3_result_str, zig.Ptr(pCtx), zig.Ptr(pStr), uintptr(eOwn))
 	runtime.KeepAlive(pCtx)
 	runtime.KeepAlive(pStr)
@@ -1615,7 +1624,8 @@ func ResultSubtype(pCtx unsafe.Pointer, eSubtype uint32) {
 // ResultText calls the Zig function sqlite3_result_text.
 func ResultText(pCtx unsafe.Pointer, z unsafe.Pointer, n int32, xDel unsafe.Pointer) {
 	// Regular path: on amd64, it calls setResultStrOrError, which is
-	// unbounded: it loops.
+	// unbounded: it calls sqlite3VdbeMemSetStr, which is unbounded: it calls
+	// through a register or memory.
 	zigoLib.Call4(__zigo__.Fn_sqlite3_result_text, zig.Ptr(pCtx), zig.Ptr(z), uintptr(n), zig.Ptr(xDel))
 	runtime.KeepAlive(pCtx)
 	runtime.KeepAlive(z)
@@ -1625,7 +1635,8 @@ func ResultText(pCtx unsafe.Pointer, z unsafe.Pointer, n int32, xDel unsafe.Poin
 // ResultText16 calls the Zig function sqlite3_result_text16.
 func ResultText16(pCtx unsafe.Pointer, z unsafe.Pointer, n int32, xDel unsafe.Pointer) {
 	// Regular path: on amd64, it calls setResultStrOrError, which is
-	// unbounded: it loops.
+	// unbounded: it calls sqlite3VdbeMemSetStr, which is unbounded: it calls
+	// through a register or memory.
 	zigoLib.Call4(__zigo__.Fn_sqlite3_result_text16, zig.Ptr(pCtx), zig.Ptr(z), uintptr(n), zig.Ptr(xDel))
 	runtime.KeepAlive(pCtx)
 	runtime.KeepAlive(z)
@@ -1635,7 +1646,8 @@ func ResultText16(pCtx unsafe.Pointer, z unsafe.Pointer, n int32, xDel unsafe.Po
 // ResultText16be calls the Zig function sqlite3_result_text16be.
 func ResultText16be(pCtx unsafe.Pointer, z unsafe.Pointer, n int32, xDel unsafe.Pointer) {
 	// Regular path: on amd64, it calls setResultStrOrError, which is
-	// unbounded: it loops.
+	// unbounded: it calls sqlite3VdbeMemSetStr, which is unbounded: it calls
+	// through a register or memory.
 	zigoLib.Call4(__zigo__.Fn_sqlite3_result_text16be, zig.Ptr(pCtx), zig.Ptr(z), uintptr(n), zig.Ptr(xDel))
 	runtime.KeepAlive(pCtx)
 	runtime.KeepAlive(z)
@@ -1645,7 +1657,8 @@ func ResultText16be(pCtx unsafe.Pointer, z unsafe.Pointer, n int32, xDel unsafe.
 // ResultText16le calls the Zig function sqlite3_result_text16le.
 func ResultText16le(pCtx unsafe.Pointer, z unsafe.Pointer, n int32, xDel unsafe.Pointer) {
 	// Regular path: on amd64, it calls setResultStrOrError, which is
-	// unbounded: it loops.
+	// unbounded: it calls sqlite3VdbeMemSetStr, which is unbounded: it calls
+	// through a register or memory.
 	zigoLib.Call4(__zigo__.Fn_sqlite3_result_text16le, zig.Ptr(pCtx), zig.Ptr(z), uintptr(n), zig.Ptr(xDel))
 	runtime.KeepAlive(pCtx)
 	runtime.KeepAlive(z)
@@ -1663,8 +1676,8 @@ func ResultText64(pCtx unsafe.Pointer, z unsafe.Pointer, n uint64, xDel unsafe.P
 
 // ResultValue calls the Zig function sqlite3_result_value.
 func ResultValue(pCtx unsafe.Pointer, pValue unsafe.Pointer) {
-	// Regular path: on amd64, it calls sqlite3VdbeMemMakeWriteable, which is
-	// unbounded: it calls sqlite3VdbeMemGrow, which is unbounded: it loops.
+	// Regular path: on amd64, it calls sqlite3VdbeMemSetStr, which is
+	// unbounded: it calls through a register or memory.
 	zigoLib.Call2(__zigo__.Fn_sqlite3_result_value, zig.Ptr(pCtx), zig.Ptr(pValue))
 	runtime.KeepAlive(pCtx)
 	runtime.KeepAlive(pValue)
@@ -1699,7 +1712,8 @@ func RollbackHook(db unsafe.Pointer, xCallback unsafe.Pointer, pArg unsafe.Point
 
 // RtreeGeometryCallback calls the Zig function sqlite3_rtree_geometry_callback.
 func RtreeGeometryCallback(db unsafe.Pointer, zGeom unsafe.Pointer, xGeom unsafe.Pointer, pContext unsafe.Pointer) int32 {
-	// Regular path: on amd64, it loops.
+	// Regular path: on amd64, it calls createFunctionApi, which is unbounded:
+	// it calls through a register or memory.
 	zigoR := zigoLib.Call4(__zigo__.Fn_sqlite3_rtree_geometry_callback, zig.Ptr(db), zig.Ptr(zGeom), zig.Ptr(xGeom), zig.Ptr(pContext))
 	runtime.KeepAlive(db)
 	runtime.KeepAlive(zGeom)
@@ -1742,7 +1756,7 @@ func SetAuthorizer(db unsafe.Pointer, xAuth unsafe.Pointer, pArg unsafe.Pointer)
 
 // SetAuxdata calls the Zig function sqlite3_set_auxdata.
 func SetAuxdata(pCtx unsafe.Pointer, iArg int32, pAux unsafe.Pointer, xDelete unsafe.Pointer) {
-	// Regular path: on amd64, it loops.
+	// Regular path: on amd64, it calls through a register or memory.
 	zigoLib.Call4(__zigo__.Fn_sqlite3_set_auxdata, zig.Ptr(pCtx), uintptr(iArg), zig.Ptr(pAux), zig.Ptr(xDelete))
 	runtime.KeepAlive(pCtx)
 	runtime.KeepAlive(pAux)
@@ -1799,7 +1813,7 @@ func Sleep(ms int32) int32 {
 // Snprintf calls the Zig function sqlite3_snprintf.
 func Snprintf(n int32, zBuf unsafe.Pointer, zFormat unsafe.Pointer) uintptr {
 	// Regular path: on amd64, it calls sqlite3_str_vappendf, which is
-	// unbounded: it jumps through a register or memory.
+	// unbounded: it loops.
 	zigoR := zigoLib.Call3(__zigo__.Fn_sqlite3_snprintf, uintptr(n), zig.Ptr(zBuf), zig.Ptr(zFormat))
 	runtime.KeepAlive(zBuf)
 	runtime.KeepAlive(zFormat)
@@ -1901,8 +1915,8 @@ func StmtStatus(pStmt unsafe.Pointer, op int32, resetFlag int32) int32 {
 
 // StrAppend calls the Zig function sqlite3_str_append.
 func StrAppend(p unsafe.Pointer, z unsafe.Pointer, N int32) {
-	// Regular path: on amd64, it calls enlargeAndAppend, which is unbounded:
-	// it calls sqlite3StrAccumEnlarge, which is unbounded: it loops.
+	// Regular path: on amd64, it calls compiler_rt.memcpy.memcpyFast, which is
+	// unbounded: it loops.
 	zigoLib.Call3(__zigo__.Fn_sqlite3_str_append, zig.Ptr(p), zig.Ptr(z), uintptr(N))
 	runtime.KeepAlive(p)
 	runtime.KeepAlive(z)
@@ -1910,8 +1924,8 @@ func StrAppend(p unsafe.Pointer, z unsafe.Pointer, N int32) {
 
 // StrAppendall calls the Zig function sqlite3_str_appendall.
 func StrAppendall(p unsafe.Pointer, z unsafe.Pointer) {
-	// Regular path: on amd64, it calls memory.strlen, which is unbounded: it
-	// loops.
+	// Regular path: on amd64, it calls compiler_rt.memcpy.memcpyFast, which is
+	// unbounded: it loops.
 	zigoLib.Call2(__zigo__.Fn_sqlite3_str_appendall, zig.Ptr(p), zig.Ptr(z))
 	runtime.KeepAlive(p)
 	runtime.KeepAlive(z)
@@ -1927,7 +1941,7 @@ func StrAppendchar(p unsafe.Pointer, N int32, c uint8) {
 // StrAppendf calls the Zig function sqlite3_str_appendf.
 func StrAppendf(p unsafe.Pointer, zFormat unsafe.Pointer) {
 	// Regular path: on amd64, it calls sqlite3_str_vappendf, which is
-	// unbounded: it jumps through a register or memory.
+	// unbounded: it loops.
 	zigoLib.Call2(__zigo__.Fn_sqlite3_str_appendf, zig.Ptr(p), zig.Ptr(zFormat))
 	runtime.KeepAlive(p)
 	runtime.KeepAlive(zFormat)
@@ -1966,7 +1980,8 @@ func StrLength(p unsafe.Pointer) int32 {
 
 // StrNew calls the Zig function sqlite3_str_new.
 func StrNew(db unsafe.Pointer) uintptr {
-	// Regular path: on amd64, it loops.
+	// Regular path: on amd64, it calls sqlite3Malloc, which is unbounded: it
+	// calls through a register or memory.
 	zigoR := zigoLib.Call1(__zigo__.Fn_sqlite3_str_new, zig.Ptr(db))
 	runtime.KeepAlive(db)
 	return zigoR
@@ -2074,7 +2089,7 @@ func TableColumnMetadata(db unsafe.Pointer, zDbName unsafe.Pointer, zTableName u
 
 // TestControl calls the Zig function sqlite3_test_control.
 func TestControl(op int32) int32 {
-	// Regular path: on amd64, it jumps through a register or memory.
+	// Regular path: on amd64, it calls through a register or memory.
 	return int32(zigoLib.Call1(__zigo__.Fn_sqlite3_test_control, uintptr(op)))
 }
 
@@ -2131,8 +2146,8 @@ func UpdateHook(db unsafe.Pointer, xCallback unsafe.Pointer, pArg unsafe.Pointer
 
 // UriBoolean calls the Zig function sqlite3_uri_boolean.
 func UriBoolean(zFilename unsafe.Pointer, zParam unsafe.Pointer, bDflt int32) int32 {
-	// Regular path: on amd64, it calls sqlite3_uri_parameter, which is
-	// unbounded: it loops.
+	// Regular path: on amd64, it calls getSafetyLevel, which is unbounded: it
+	// loops.
 	zigoR := zigoLib.Call3(__zigo__.Fn_sqlite3_uri_boolean, zig.Ptr(zFilename), zig.Ptr(zParam), uintptr(bDflt))
 	runtime.KeepAlive(zFilename)
 	runtime.KeepAlive(zParam)
@@ -2141,7 +2156,7 @@ func UriBoolean(zFilename unsafe.Pointer, zParam unsafe.Pointer, bDflt int32) in
 
 // UriInt64 calls the Zig function sqlite3_uri_int64.
 func UriInt64(zFilename unsafe.Pointer, zParam unsafe.Pointer, bDflt int64) int64 {
-	// Regular path: on amd64, it calls sqlite3_uri_parameter, which is
+	// Regular path: on amd64, it calls sqlite3DecOrHexToI64, which is
 	// unbounded: it loops.
 	zigoR := zigoLib.Call3(__zigo__.Fn_sqlite3_uri_int64, zig.Ptr(zFilename), zig.Ptr(zParam), uintptr(bDflt))
 	runtime.KeepAlive(zFilename)
@@ -2176,8 +2191,8 @@ func UserData(p unsafe.Pointer) uintptr {
 
 // ValueBlob calls the Zig function sqlite3_value_blob.
 func ValueBlob(pVal unsafe.Pointer) uintptr {
-	// Regular path: on amd64, it calls sqlite3VdbeMemGrow, which is unbounded:
-	// it loops.
+	// Regular path: on amd64, it calls compiler_rt.fastMemset, which is
+	// unbounded: it loops.
 	zigoR := zigoLib.Call1(__zigo__.Fn_sqlite3_value_blob, zig.Ptr(pVal))
 	runtime.KeepAlive(pVal)
 	return zigoR
@@ -2186,8 +2201,9 @@ func ValueBlob(pVal unsafe.Pointer) uintptr {
 // ValueBytes calls the Zig function sqlite3_value_bytes.
 func ValueBytes(pVal unsafe.Pointer) int32 {
 	// Regular path: on amd64, it calls valueBytes, which is unbounded: it
-	// calls valueToText, which is unbounded: it calls sqlite3VdbeMemGrow,
-	// which is unbounded: it loops.
+	// calls valueToText, which is unbounded: it calls vdbeMemAddTerminator,
+	// which is unbounded: it calls sqlite3VdbeMemGrow, which is unbounded: it
+	// calls through a register or memory.
 	zigoR := zigoLib.Call1(__zigo__.Fn_sqlite3_value_bytes, zig.Ptr(pVal))
 	runtime.KeepAlive(pVal)
 	return int32(zigoR)
@@ -2196,8 +2212,9 @@ func ValueBytes(pVal unsafe.Pointer) int32 {
 // ValueBytes16 calls the Zig function sqlite3_value_bytes16.
 func ValueBytes16(pVal unsafe.Pointer) int32 {
 	// Regular path: on amd64, it calls valueBytes, which is unbounded: it
-	// calls valueToText, which is unbounded: it calls sqlite3VdbeMemGrow,
-	// which is unbounded: it loops.
+	// calls valueToText, which is unbounded: it calls vdbeMemAddTerminator,
+	// which is unbounded: it calls sqlite3VdbeMemGrow, which is unbounded: it
+	// calls through a register or memory.
 	zigoR := zigoLib.Call1(__zigo__.Fn_sqlite3_value_bytes16, zig.Ptr(pVal))
 	runtime.KeepAlive(pVal)
 	return int32(zigoR)
@@ -2215,7 +2232,8 @@ func ValueDouble(pVal unsafe.Pointer) float64 {
 
 // ValueDup calls the Zig function sqlite3_value_dup.
 func ValueDup(pOrig unsafe.Pointer) uintptr {
-	// Regular path: on amd64, it loops.
+	// Regular path: on amd64, it calls sqlite3DbFreeNN, which is unbounded: it
+	// calls through a register or memory.
 	zigoR := zigoLib.Call1(__zigo__.Fn_sqlite3_value_dup, zig.Ptr(pOrig))
 	runtime.KeepAlive(pOrig)
 	return zigoR
@@ -2300,7 +2318,9 @@ func ValueSubtype(pVal unsafe.Pointer) uint32 {
 // ValueText calls the Zig function sqlite3_value_text.
 func ValueText(pVal unsafe.Pointer) uintptr {
 	// Regular path: on amd64, it calls valueToText, which is unbounded: it
-	// calls sqlite3VdbeMemGrow, which is unbounded: it loops.
+	// calls vdbeMemAddTerminator, which is unbounded: it calls
+	// sqlite3VdbeMemGrow, which is unbounded: it calls through a register or
+	// memory.
 	zigoR := zigoLib.Call1(__zigo__.Fn_sqlite3_value_text, zig.Ptr(pVal))
 	runtime.KeepAlive(pVal)
 	return zigoR
@@ -2309,7 +2329,9 @@ func ValueText(pVal unsafe.Pointer) uintptr {
 // ValueText16 calls the Zig function sqlite3_value_text16.
 func ValueText16(pVal unsafe.Pointer) uintptr {
 	// Regular path: on amd64, it calls valueToText, which is unbounded: it
-	// calls sqlite3VdbeMemGrow, which is unbounded: it loops.
+	// calls vdbeMemAddTerminator, which is unbounded: it calls
+	// sqlite3VdbeMemGrow, which is unbounded: it calls through a register or
+	// memory.
 	zigoR := zigoLib.Call1(__zigo__.Fn_sqlite3_value_text16, zig.Ptr(pVal))
 	runtime.KeepAlive(pVal)
 	return zigoR
@@ -2318,7 +2340,9 @@ func ValueText16(pVal unsafe.Pointer) uintptr {
 // ValueText16be calls the Zig function sqlite3_value_text16be.
 func ValueText16be(pVal unsafe.Pointer) uintptr {
 	// Regular path: on amd64, it calls valueToText, which is unbounded: it
-	// calls sqlite3VdbeMemGrow, which is unbounded: it loops.
+	// calls vdbeMemAddTerminator, which is unbounded: it calls
+	// sqlite3VdbeMemGrow, which is unbounded: it calls through a register or
+	// memory.
 	zigoR := zigoLib.Call1(__zigo__.Fn_sqlite3_value_text16be, zig.Ptr(pVal))
 	runtime.KeepAlive(pVal)
 	return zigoR
@@ -2327,7 +2351,9 @@ func ValueText16be(pVal unsafe.Pointer) uintptr {
 // ValueText16le calls the Zig function sqlite3_value_text16le.
 func ValueText16le(pVal unsafe.Pointer) uintptr {
 	// Regular path: on amd64, it calls valueToText, which is unbounded: it
-	// calls sqlite3VdbeMemGrow, which is unbounded: it loops.
+	// calls vdbeMemAddTerminator, which is unbounded: it calls
+	// sqlite3VdbeMemGrow, which is unbounded: it calls through a register or
+	// memory.
 	zigoR := zigoLib.Call1(__zigo__.Fn_sqlite3_value_text16le, zig.Ptr(pVal))
 	runtime.KeepAlive(pVal)
 	return zigoR
@@ -2528,4 +2554,12 @@ func ZigoTableFree(columns unsafe.Pointer, data unsafe.Pointer, text unsafe.Poin
 	runtime.KeepAlive(columns)
 	runtime.KeepAlive(data)
 	runtime.KeepAlive(text)
+}
+
+// ZigoTestAbort calls the Zig function sqlite3_zigo_test_abort.
+func ZigoTestAbort(db unsafe.Pointer) int32 {
+	// Regular path: on amd64, it calls through a register or memory.
+	zigoR := zigoLib.Call1(__zigo__.Fn_sqlite3_zigo_test_abort, zig.Ptr(db))
+	runtime.KeepAlive(db)
+	return int32(zigoR)
 }

@@ -286,4 +286,5 @@ const (
 	Fn_sqlite3_zigo_fetch              = 0
 	Fn_sqlite3_zigo_table              = 0
 	Fn_sqlite3_zigo_table_free         = 0
+	Fn_sqlite3_zigo_test_abort         = 0
 )

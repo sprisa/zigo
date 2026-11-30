@@ -81,6 +81,13 @@ func (l layout) constants() []layoutConst {
 		{"libcArenaHintAt", slot - 2048, "Where malloc.zig's arena hint is in the slot."},
 
 		{"auxvSlots", auxvSlots, "The size of zigo.zig's zigo_auxv, in words."},
+
+		{"rowsBatchSize", 96, "The size of what a call for a batch of rows reads and writes, which starts with 8 words."},
+		{"rowsStatusAt", 64, "Where it has one of these statuses."},
+		{"rowsMore", 0, "There can be more rows."},
+		{"rowsHeld", 1, "The next row's text does not fit."},
+		{"rowsEnd", 2, "There are no more rows."},
+		{"rowsFailed", 3, "Zig returned an error."},
 	}
 }
 

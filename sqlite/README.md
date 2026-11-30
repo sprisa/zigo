@@ -163,7 +163,7 @@ Package [lib](lib) has most of SQLite's C API, for anything else.
 - **No loadable extensions**, and no helper threads: `PRAGMA threads` is accepted, but sorts run on one thread.
 - **Rows are read ahead.** See below. If you change a table while reading from it on the same connection, whether later rows show the change is undefined, as SQLite says. Reading ahead makes it more likely that they do not. If you stop reading early, SQLite may have looked for up to 64 rows you did not read.
 - **In WAL mode, the default is `synchronous=NORMAL`**, as in mattn/go-sqlite3. A power failure can undo recent commits, but does not corrupt the database. Use `_synchronous=full` to prevent that.
-- **A failed C assertion, or a call to `abort`, becomes a Go panic** with a `*sqlite.Panic`. Do not use the connection afterwards.
+- **A failed C assertion, or a call to `abort`, becomes a Go panic** with a `*sqlite.Panic`. It can mean that memory is corrupted, so it is best to let the program exit. If you recover, that connection returns `sqlite.ErrBroken` from then on, and `database/sql` does not reuse it. Nothing calls SQLite for it again, even to close it, so its files stay open and its locks are kept until the program exits. If the panic is in a `Query`, or a prepared statement's `Exec`, `database/sql` also goes on counting it towards `SetMaxOpenConns`, so once every connection is lost like this, queries wait forever.
 - [libc's limits](../README.md#libc) apply.
 
 ## Why it is fast

@@ -75,15 +75,15 @@ type tableColumn struct {
 // Table runs the statement with its parameters, and returns all its rows. It
 // resets the statement first if it is running, and when it has finished.
 func (s *Stmt) Table() (*Table, error) {
-	if !s.open {
-		return nil, ErrClosed
-	}
-	if s.err != nil {
-		return nil, s.err
+	if err := s.ready(); err != nil {
+		return nil, err
 	}
 	s.Reset()
 	var m tableMemory
+	defer s.conn.checkCall()
+	s.conn.calling = true
 	rc := lib.ZigoTable(s.stmt, unsafe.Pointer(unsafe.SliceData(s.params)), int32(len(s.params)), unsafe.Pointer(&m))
+	s.conn.calling = false
 	runtime.KeepAlive(s)
 	if rc != 0 {
 		return nil, s.conn.error(rc)

@@ -45,11 +45,8 @@ func (e *RowError) Unwrap() error { return e.Err }
 // before may not run. Bytes set with BindBlob must not change until ExecAll
 // asks rows for the next one, or returns. After that, rows can reuse them.
 func ExecAll[T any](s *Stmt, rows iter.Seq[T], bind func(s *Stmt, row T)) (Result, error) {
-	if !s.open {
-		return Result{}, ErrClosed
-	}
-	if s.err != nil {
-		return Result{}, s.err
+	if err := s.ready(); err != nil {
+		return Result{}, err
 	}
 	q := newExecQueue(s)
 	for row := range rows {
@@ -101,11 +98,8 @@ func newExecQueue(s *Stmt) *execQueue {
 // cannot wait for more.
 func (q *execQueue) add() error {
 	s := q.s
-	if !s.open {
-		return q.failed(ErrClosed)
-	}
-	if s.err != nil {
-		return q.failed(s.err)
+	if err := s.ready(); err != nil {
+		return q.failed(err)
 	}
 	start := len(q.values)
 	q.values = append(q.values, s.params...)
@@ -140,7 +134,7 @@ func (q *execQueue) copyBlob(b []byte) unsafe.Pointer {
 // failed runs the rows in the queue, as if each had run when it was added,
 // and then returns err for the row after them.
 func (q *execQueue) failed(err error) error {
-	if q.s.open {
+	if q.s.open && !q.s.conn.broken {
 		if err := q.run(); err != nil {
 			return err
 		}
@@ -154,6 +148,9 @@ func (q *execQueue) run() error {
 	if q.rows == 0 {
 		return nil
 	}
+	if s.conn.broken {
+		return &RowError{Row: q.ran, Err: ErrBroken}
+	}
 	if !s.open {
 		return &RowError{Row: q.ran, Err: ErrClosed}
 	}
@@ -163,7 +160,10 @@ func (q *execQueue) run() error {
 		return &RowError{Row: q.ran, Err: errInterrupted()}
 	}
 	s.Reset()
+	defer s.conn.checkCall()
+	s.conn.calling = true
 	rc := lib.ZigoExecAll(s.stmt, unsafe.Pointer(unsafe.SliceData(q.values)), int32(len(s.params)), int32(q.rows), unsafe.Pointer(q.out))
+	s.conn.calling = false
 	runtime.KeepAlive(q)
 	q.ran += int(q.out.rows)
 	q.result.Changes += q.out.changes

@@ -80,8 +80,8 @@ func TestBounded(t *testing.T) {
 	if got := BoundedUnwrap(&v); got != 86 {
 		t.Errorf("BoundedUnwrap = %d", got)
 	}
-	if got := MaybeSwitch(3); got != 47 {
-		t.Errorf("MaybeSwitch(3) = %d", got)
+	if got := BoundedSwitchValues(3); got != 47 {
+		t.Errorf("BoundedSwitchValues(3) = %d", got)
 	}
 	if got := MaybeAtomicAdd(&v, 3); got != 77 || v != 80 {
 		t.Errorf("MaybeAtomicAdd returned %d, left %d", got, v)
@@ -193,5 +193,46 @@ func TestUnbounded(t *testing.T) {
 	MaybeFixedCopy(unsafe.Pointer(&dst4k[0]), unsafe.Pointer(&src4k[0]))
 	if dst4k[4095] != 9 {
 		t.Error("MaybeFixedCopy did not copy")
+	}
+}
+
+// Each case of a jump table runs on the path that zigo chose.
+func TestSwitches(t *testing.T) {
+	requireZig(t)
+	triple := func(a uint64) uint64 { return (a*2 + 1) * 3 }
+	const a = 1000
+	want := []uint64{a + 3, a * 5, a ^ 0x55, a >> 3, ^uint64(a), triple(a), a | 77, 6, 0, 0}
+	for x, want := range want {
+		if got := BoundedSwitch(uint32(x), a); got != want {
+			t.Errorf("BoundedSwitch(%d, %d) = %d, want %d", x, a, got, want)
+		}
+		if x == 5 {
+			want = a - 9
+		} else if x == 7 {
+			continue // It loops.
+		}
+		if got := UnboundedSwitchCase(uint32(x), a); got != want {
+			t.Errorf("UnboundedSwitchCase(%d, %d) = %d, want %d", x, a, got, want)
+		}
+	}
+	if got := BoundedSwitch(1<<31+1, a); got != 0 {
+		t.Errorf("BoundedSwitch of a large value = %d", got)
+	}
+	p := uint64(a)
+	if got := BoundedNestedSwitch(2, 11, &p); got != a*7 || p != a*7 {
+		t.Errorf("BoundedNestedSwitch returned %d, and left %d", got, p)
+	}
+	if got := BoundedNestedSwitch(2, 16, &p); got != 1 {
+		t.Errorf("BoundedNestedSwitch's inner default returned %d", got)
+	}
+	if got := BoundedNestedSwitch(6, 0, &p); got != 2 {
+		t.Errorf("BoundedNestedSwitch's default returned %d", got)
+	}
+	if got := UnboundedInterpreter([]byte{0, 1, 9, 6, 0}); got != 20 {
+		t.Errorf("UnboundedInterpreter returned %d", got)
+	}
+	program := []byte{0, 1, 99, 4, 5}
+	if got := UnboundedStateMachine(&program[0]); got != 11 {
+		t.Errorf("UnboundedStateMachine returned %d", got)
 	}
 }

@@ -1,0 +1,28 @@
+//go:build linux && (amd64 || arm64) && !race
+
+package zig
+
+// spareStack is a P's spare stack, or nil. Only a goroutine pinned to the P
+// may use it. No other goroutine can run on the P meanwhile, and the
+// scheduler orders what different threads do with it, so this needs no
+// atomic operations. sync.Pool relies on the same.
+type spareStack struct {
+	s *stack
+}
+
+// take returns the stack and leaves nil, or returns nil if it is not p's.
+func (spare *spareStack) take(p *stackPool) *stack {
+	s := spare.s
+	if s == nil || s.pool != p {
+		return nil
+	}
+	spare.s = nil
+	return s
+}
+
+// swap sets the stack, and returns the one that was there, or nil.
+func (spare *spareStack) swap(s *stack) *stack {
+	old := spare.s
+	spare.s = s
+	return old
+}

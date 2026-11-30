@@ -21,7 +21,7 @@ var runtimeSources embed.FS
 // features are the parts of the runtime a library can do without. The
 // runtime's files depend on them through build tags.
 type features struct {
-	threadLocals, libc bool
+	threadLocals, libc, rows bool
 }
 
 // tags returns the value of each build tag for the features.
@@ -29,6 +29,7 @@ func (f features) tags() map[string]bool {
 	return map[string]bool{
 		"zigo_no_threadlocals": !f.threadLocals,
 		"zigo_no_libc":         !f.libc,
+		"zigo_no_rows":         !f.rows,
 	}
 }
 
@@ -38,6 +39,7 @@ func usedFeatures(images map[string]*image) features {
 	for _, img := range images {
 		f.threadLocals = f.threadLocals || img.threadLocals != nil
 		f.libc = f.libc || img.libcInit != 0
+		f.rows = f.rows || len(img.rowFuncs) > 0
 	}
 	return f
 }

@@ -33,9 +33,8 @@ func AddFast(a uint64, b uint64) uint64 {
 
 // Auxval calls the Zig function auxval.
 func Auxval(kind uint) uint {
-	// Regular path: on arm64, it calls zigo.getauxval, which is unbounded: it
-	// loops.
-	return uint(zigoLib.Call1(__zigo__.Fn_auxval, uintptr(kind)))
+	// Fast path: zigo proved it bounded.
+	return uint(zigoLib.Fast1(__zigo__.Fn_auxval, uintptr(kind)))
 }
 
 // CheckedSqrt calls the Zig function checked_sqrt.

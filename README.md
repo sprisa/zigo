@@ -25,6 +25,18 @@ export fn count_byte(s: zigo.String, byte: u8) usize {
 n := CountByte("banana", 'a') // 3
 ```
 
+Functions that return or take many rows can [pass them in batches](#streams-and-bulk-input), so that each row costs a few nanoseconds rather than a call:
+
+```zig
+comptime {
+    zigo.stream("users", Users, .{}); // Users has a next function.
+}
+```
+
+```go
+for user, err := range lib.Users(users) {
+```
+
 **Status:** experimental. Linux on amd64 and arm64 only. On other platforms the generated code compiles, and calls panic with an error that is `errors.ErrUnsupported`.
 
 ## Requirements
@@ -66,9 +78,10 @@ Given a directory instead of a `.zig` file, zigo runs the project's `build.zig` 
 
 The build must use `b.standardTargetOptions` and `b.standardOptimizeOption`, build position-independent code, and install one static library under `lib/`. A library built this way keeps its own panic handler, so a Zig panic crashes the program with Go's crash report rather than becoming a Go panic.
 
-This is also how to use C: list its source files in `build.zig`, as [sqlite/lib](sqlite/lib/build.zig) does. C libraries that use libc need these settings on their module:
+This is also how to use C: list its source files in `build.zig`, as [sqlite/lib](sqlite/lib/build.zig) does. C libraries need these settings on their module:
 
-- `.link_libc = true`, for libc's headers.
+- `.link_libc = true`, for libc's headers, if they use them.
+- `.sanitize_c = .off`. Otherwise, Zig adds checks for undefined behavior to C in Debug builds, which need functions that zigo does not link, such as `__ubsan_handle_mul_overflow`.
 - `.stack_protector = false`. On amd64, stack protectors read the thread pointer, which belongs to Go's runtime. zigo reports an error if they are on.
 - No optimization in Debug builds, since zigo reads function signatures from one. That is Zig's default, so leave out flags like `-O2`.
 
@@ -85,6 +98,7 @@ This is also how to use C: list its source files in `build.zig`, as [sqlite/lib]
 | `-lib` | `lib/*.a` | Build mode: the static library the build installs, as a pattern under its prefix |
 | `-stack` | `1M` | The size of the stacks the library runs on, such as `256K` or `8M`. They take up memory only as they are used. |
 | `-lc` | off | For single files: allow libc's C headers and `std.c`. Whether zigo links [libc](#libc) depends only on what the library uses. |
+| `-add` | | Build mode: a Zig file to [add to the library](#adding-to-an-existing-library), such as one with streams |
 | `-D` | | Build mode: an option for `zig build`, such as `-D simd=false`. Repeatable. |
 | `-mode` | `auto` | How wrappers call Zig: `auto` uses the [fast path](#fast-calls) for functions zigo proves bounded, `regular` never does, `fast` always does |
 | `-fast` | | Comma-separated patterns of Zig function names to always call through the fast path |
@@ -101,11 +115,13 @@ A regular call tells Go's scheduler that the goroutine is busy outside Go, the w
 | --- | --- |
 | zigo, fast | 6.1 ns |
 | cgo | 15 ns |
-| zigo, regular | 18 ns |
+| zigo, regular | 19 ns |
+
+Those are for one goroutine. With 12 calling at once, on 16 cores, regular calls took 28–31 ns, and cgo's 23–27 ns.
 
 During a fast call the goroutine cannot be preempted, and a garbage collection waits for it to finish, so it suits only functions that return within microseconds and never block.
 
-By default (`-mode auto`), zigo decides by analyzing each function's machine code on every platform. It uses the fast path only for functions it proves bounded: nothing they can reach loops, recurses, makes a system call, calls or jumps through a pointer, or waits. Such code runs a bounded number of instructions. Anything the analysis cannot decode or does not recognize counts as unbounded, so it may miss bounded functions, but must never pass an unbounded one. Each generated call says which path it takes and why:
+By default (`-mode auto`), zigo decides by analyzing each function's machine code on every platform. It uses the fast path only for functions it proves bounded: nothing they can reach loops, recurses, makes a system call, calls or jumps through a pointer, or waits, and they can run at most 2,000 instructions, including in the functions they call. Code that jumps backward is not a loop unless it can repeat. A `switch` can use a jump table, if zigo can prove everywhere that it goes: it tracks what each register can hold, to find the table and how many entries it has. Anything the analysis cannot decode or does not recognize counts as unbounded, so it may miss bounded functions, but must never pass an unbounded one. Each generated call says which path it takes and why:
 
 ```go
 func CountEntries(path string) int64 {
@@ -114,7 +130,9 @@ func CountEntries(path string) int64 {
 	zigoR := zigoLib.Call2(__zigo__.Fn_count_entries, ...)
 ```
 
-The analysis is tested two ways: hand-assembled code exercising each of its rules on both architectures, and [examples/fastmode](examples/fastmode), Zig functions named for what they really are (`bounded_*`, `unbounded_*`, or `maybe_*` for known misses), which a test checks the analysis against on each platform. For libghostty-vt it picks 39 of 185 functions.
+The analysis is tested two ways: hand-assembled code exercising each of its rules on both architectures, and [examples/fastmode](examples/fastmode), Zig functions named for what they really are (`bounded_*`, `unbounded_*`, or `maybe_*` for known misses), which a test checks the analysis against on each platform. For the jump tables, other tests change each thing that the proof needs, and compare which registers it thinks each instruction changes with Go's disassembler, for millions of random ones. For libghostty-vt it picks 70 of 209 functions, and for SQLite 42 of 276.
+
+Some functions look quick, but are not safe to pick. Many of SQLite's simplest ones, such as `sqlite3_changes`, can wait for a lock. Ghostty's `_new` and `_free` functions call the allocator they are given. Functions that read a string or a list take longer for longer ones.
 
 `-fast` forces the fast path for functions you know are short, and zigo warns about any it could not prove. Hand-written code can also choose per call: the Ghostty example writes small buffers through the fast path and large ones through the regular one. Libraries with `threadlocal` variables take the regular path for fast calls on amd64, where swapping the thread pointer means blocking signals.
 
@@ -135,7 +153,7 @@ That is because each library has its own copy of zigo's runtime. An image and it
 
 To upgrade a library to a new version of zigo, run `go generate` again.
 
-Copies cost little. Each has 33 KB of source for a typical library, or 45 KB with thread-locals, which are left out of libraries without them, as the code for setting up libc is. In a program, each adds 10–13 KB, and its library's calls have their own stacks.
+Copies cost little. Each has 35 KB of source for a typical library. Thread-locals add 12 KB, and streams 7 KB, but only to libraries that use them, as with the code for setting up libc. In a program, each adds 10–13 KB, and its library's calls have their own stacks.
 
 Since every library has its own types, what they have in common does not depend on them:
 
@@ -178,6 +196,81 @@ zigo reads signatures from a Debug build of the library, because debug info from
 
 Zig must not keep a pointer to Go memory after the call returns. zigo keeps arguments alive and in place for the duration of the call, and moves any buffer that would live on a goroutine stack to the heap, because goroutine stacks can move.
 
+## Streams and bulk input
+
+A call from Go costs 6–20 ns, which adds up when there is one or more for each row. Instead, zigo can make the loop over the rows run in Zig, and pass many rows in each call. A library asks for this in its Zig code. There is no flag, and libraries that do not use it generate the same code as before.
+
+**`zigo.stream` makes a Go iterator from a Zig one**, which is any type whose `next` function returns `?Row` or `!?Row`:
+
+```zig
+const User = struct { id: i64, name: []const u8, active: bool };
+
+const Users = struct {
+    // ...
+    pub fn next(self: *Users) !?User {
+        // ...
+    }
+};
+
+comptime {
+    zigo.stream("users", Users, .{});
+}
+```
+
+zigo generates a Go struct, `User`, and this function. `context` is the `*Users`, which a function of your own can make, as [examples/streams](examples/streams) does:
+
+```go
+func Users(context unsafe.Pointer) iter.Seq2[User, error]
+```
+
+It is an `iter.Seq[User]` if `next` cannot fail. An error ends the rows, after the ones before it. It is an `Error` with its name in Zig, so `errors.Is(err, lib.Error("OutOfMemory"))` finds it.
+
+**`zigo.forEach` does the opposite**: it makes a Go function that calls a Zig one for each row of a Go iterator. The Zig function's parameters are a pointer and a row, and it returns `void` or `!void`:
+
+```zig
+comptime {
+    zigo.forEach("add_users", Users.add, .{}); // fn add(self: *Users, user: User) !void
+}
+```
+
+```go
+n, err := lib.AddUsers(users, slices.Values(list))
+```
+
+It stops at the first row that fails. `n` is how many succeeded, so it is also that row's index. If the Zig function cannot fail, the Go one returns nothing.
+
+Rows are structs of integers of 8, 16, 32 or 64 bits, `bool`, `f32`, `f64`, enums with such an integer type, and `[]const u8`, which is a Go `string`. Streams' rows can also have `[]u8` and `[:0]const u8`. Anything else is a compile error that says which field. Zig checks that an enum's value from Go is one it has, and panics if not.
+
+Some things differ from a call for each row:
+
+- **Streams read ahead.** A batch has up to 64 rows. The first has one, and they grow while they are quick, so slow rows still arrive soon after Zig returns them. `.{ .max_rows = 1 }` never reads ahead. Use it if `next` can wait for something, such as input, or if what it does must happen in step with Go's loop.
+- **After a loop stops early, continue with the same iterator.** Another loop over it starts at the next row. Another call to `Users` makes a new iterator, which misses any rows the first had read ahead.
+- **Bulk input waits for more rows.** Zig gets them 64 at a time, or sooner once they have 64 KiB of text, and at the end. So Go can have produced rows after one that fails, which are not used. If the Go iterator panics, those that Zig has not had are dropped. `.{ .max_rows = 1 }` passes each on its own.
+- **A panic in `next` can lose rows** that came before it in the same batch. After one, using the iterator again panics too.
+- **Text is safe to keep.** A stream copies it once, when `next` returns the row, or before any of your Go code runs again, so it only needs to stay valid until then. A batch's strings share one block of memory, usually up to 64 KiB, which stays as long as any of them does. To keep only a few, use `strings.Clone`. Bulk input copies nothing: Zig reads Go's strings, and must not keep them after it returns.
+- **Batches always take the regular path**, whatever `-mode` and `-fast` say, since they can take a while.
+
+Time per row on Linux arm64, for rows without text:
+
+| | Batches | `max_rows = 1` |
+| --- | --- | --- |
+| `zigo.stream`, 1,000 rows | 4.3 ns | 31 ns |
+| `zigo.forEach`, 1,000 rows | 3.4 ns | 29 ns |
+
+A stream of only one row takes about 250 ns, most of it to make the iterator and find that there are no more rows. For that, use an ordinary function.
+
+### Adding to an existing library
+
+A project with a `build.zig` cannot import `zigo`. Instead, `-add` compiles a Zig file with zigo's module, and links it with the project's library. The file can declare the library's C functions as `extern fn`, and use them in streams. Its own `export fn`s become Go functions too, whatever `-export` says. This needs no changes to the project, and works for C libraries:
+
+```go
+//go:generate go run github.com/sprisa/zigo -export ghostty_ -trim ghostty_ -add cells.zig .
+```
+
+[examples/ghostty/cells.zig](examples/ghostty/cells.zig) uses this to read a terminal's cells. For each one, its text and colors take four calls to libghostty-vt. Reading an 80 by 24 screen takes 188 µs with those calls from Go, and 27 µs with a stream.
+
+A panic in the added file becomes a Go panic, but without the Zig functions on the stack.
+
 ## Rules for the Zig library
 
 Go runs Zig code inside its own process and threads, so the library has to fit in:
@@ -185,11 +278,11 @@ Go runs Zig code inside its own process and threads, so the library has to fit i
 - **[libc](#libc) works, within limits.** zigo links it only if the library needs it, and reports any function that nothing provides.
 - **No threads.** Get parallelism by calling Zig from several goroutines. libc's `pthread_create` fails with `ENOSYS`.
 - **`threadlocal` variables last for one call.** Each call starts with their initial values, so they work for per-thread caches and hints, such as `std.heap.smp_allocator`'s, but not for state that must outlast a call.
-- **No callbacks into Go.** Use batch or iterator-style APIs: Zig fills a buffer and returns, and Go calls again to continue. Calls cost about as much as cgo calls, so calling often is fine.
+- **No callbacks into Go.** Use batch or iterator-style APIs: Zig fills a buffer and returns, and Go calls again to continue. For many rows, [streams](#streams-and-bulk-input) do that for you.
 - **Global variables work.** Zig may be running on several goroutines at once, so protect shared globals with atomics or `std.Thread.Mutex`, as in any threaded program.
 - **Vtables work.** `std.mem.Allocator`, `std.Io.Writer`, `std.fmt` and other code that stores function pointers in data are fine.
 
-zigo installs its own panic handler and `std_options` in the root module it builds, so library code needs nothing special. Import `zigo` only for `zigo.String` and `zigo.Slice`.
+zigo installs its own panic handler and `std_options` in the root module it builds, so library code needs nothing special. Import `zigo` only for `zigo.String`, `zigo.Slice`, and streams.
 
 ## libc
 
@@ -288,7 +381,7 @@ Measured on Linux arm64 (Docker on Apple silicon), calling a function that adds 
 | | Per call | Allocations |
 | --- | --- | --- |
 | Plain Go function | 0.9 ns | 0 |
-| cgo | 17 ns | 0 |
+| cgo | 15 ns | 0 |
 | zigo | 19 ns | 0 |
 
 Calling a function that adds two integers through the [fast path](#fast-calls) takes 6.1 ns.
@@ -316,7 +409,7 @@ zigo reports each build's time and peak memory, and `-stats` writes them per ste
 | libc | 16 s, 347 MiB (builds libc once, with compiler-rt already built) | 0.8 s |
 | ghostty | 144 s, 1.2 GiB (downloads and builds Ghostty three times) | 1.7 s |
 | portable | 15 s, 345 MiB (builds libc once for its larger stacks, with compiler-rt already built) | 0.6 s |
-| byvalue | 17 s, 399 MiB | 1.5 s |
+| byvalue | 17 s, 399 MiB on macOS; 66 s, 1.7 GiB on Linux | 1.5 s |
 | [sqlite](sqlite) | 41 s, 1 GiB on macOS; 68 s, 1.7 GiB on Linux (builds SQLite three times) | 1.3 s |
 
 Zig's cache does most of the work on later runs. zigo keeps compiler-rt, libc and its own Zig sources in its directory under the user cache directory, so Zig can reuse them.
@@ -334,12 +427,13 @@ Memory use is close to cgo's. Zig's stacks are not part of Go's heap, so they do
 | Example | What it shows |
 | --- | --- |
 | [basic](examples/basic) | Every supported type, globals, vtables, panics, system calls, a stack overflow |
+| [streams](examples/streams) | Streams and bulk input, with a log parser |
 | [threadlocal](examples/threadlocal) | `threadlocal` variables and `std.heap.smp_allocator` |
 | [fastmode](examples/fastmode) | Ground truth for the boundedness analysis that picks fast calls |
 | [libc](examples/libc) | libc from a single Zig file: `errno`, mutexes, streams, constructors, `malloc`, and what becomes a panic |
 | [portable](examples/portable) | Larger stacks, and libraries with different runtimes in one program |
 | [byvalue](examples/byvalue) | Floats, structs and unions by value, and many parameters, in C and Zig |
-| [ghostty](examples/ghostty) | libghostty-vt, an existing Zig project built with its own `build.zig`: 185 of its 209 C API functions are callable; the other 24 take floats or structs by value. [readme/main.go](examples/ghostty/readme/main.go) is go-libghostty's README example with only the import changed, and a test builds it with `CGO_ENABLED=0`, checks the binary is static, and runs it. |
+| [ghostty](examples/ghostty) | libghostty-vt, an existing Zig project built with its own `build.zig`, with all 209 of its C API functions, and a stream of a screen's cells from an added Zig file. [readme/main.go](examples/ghostty/readme/main.go) is go-libghostty's README example with only the import changed, and a test builds it with `CGO_ENABLED=0`, checks the binary is static, and runs it. |
 
 ## Development
 

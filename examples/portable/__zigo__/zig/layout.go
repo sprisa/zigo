@@ -64,4 +64,23 @@ const (
 
 	// The size of zigo.zig's zigo_auxv, in words.
 	auxvSlots = 32
+
+	// The size of what a call for a batch of rows reads and writes, which
+	// starts with 8 words.
+	rowsBatchSize = 96
+
+	// Where it has one of these statuses.
+	rowsStatusAt = 64
+
+	// There can be more rows.
+	rowsMore = 0
+
+	// The next row's text does not fit.
+	rowsHeld = 1
+
+	// There are no more rows.
+	rowsEnd = 2
+
+	// Zig returned an error.
+	rowsFailed = 3
 )

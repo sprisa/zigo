@@ -104,7 +104,7 @@ func (s *Stmt) init() {
 
 func (s *Stmt) finalize() {
 	if s.stmt != nil {
-		lib.Finalize(s.stmt)
+		s.conn.finalize(s.stmt)
 		s.stmt = nil
 	}
 }
@@ -129,11 +129,30 @@ func (s *Stmt) Close() error {
 // Reset ends reading the statement's rows, so that it can run again. It
 // keeps its parameters.
 func (s *Stmt) Reset() {
-	if s.running && !s.finished {
-		lib.Reset(s.stmt)
+	if s.running && !s.finished && !s.conn.broken {
+		s.reset()
 	}
 	s.running, s.finished, s.result = false, false, nil
 	s.batch.rows, s.batch.pending, s.row, s.current = 0, 0, 0, nil
+}
+
+// reset resets SQLite's statement, which can end a transaction.
+func (s *Stmt) reset() {
+	defer s.conn.checkCall()
+	s.conn.calling = true
+	lib.Reset(s.stmt)
+	s.conn.calling = false
+}
+
+// ready returns an error if the statement cannot run.
+func (s *Stmt) ready() error {
+	switch {
+	case s.conn.broken:
+		return ErrBroken
+	case !s.open:
+		return ErrClosed
+	}
+	return s.err
 }
 
 // ClearBindings sets every parameter to null.
@@ -150,11 +169,19 @@ func (s *Stmt) NumParams() int { return len(s.params) }
 // with ":", "@" or "$", or 0 if there is none.
 func (s *Stmt) ParamIndex(name string) int {
 	for i := range s.params {
-		if goString(lib.BindParameterName(s.stmt, int32(i+1))) == name {
+		if s.paramName(i+1) == name {
 			return i + 1
 		}
 	}
 	return 0
+}
+
+// paramName returns parameter i's name, or "".
+func (s *Stmt) paramName(i int) string {
+	if s.conn.broken {
+		return ""
+	}
+	return goString(lib.BindParameterName(s.stmt, int32(i)))
 }
 
 func (s *Stmt) bind(i int, v value, ref unsafe.Pointer) {
@@ -218,14 +245,14 @@ type Result struct {
 
 // Exec runs the statement to its end, ignoring any rows.
 func (s *Stmt) Exec() (Result, error) {
-	if !s.open {
-		return Result{}, ErrClosed
-	}
-	if s.err != nil {
-		return Result{}, s.err
+	if err := s.ready(); err != nil {
+		return Result{}, err
 	}
 	s.Reset()
+	defer s.conn.checkCall()
+	s.conn.calling = true
 	rc := lib.ZigoExec(s.stmt, unsafe.Pointer(unsafe.SliceData(s.params)), int32(len(s.params)), &s.execOut[0])
+	s.conn.calling = false
 	runtime.KeepAlive(s)
 	if rc != 0 {
 		return Result{}, s.conn.error(rc)
@@ -252,6 +279,9 @@ func (s *Stmt) setCurrent() {
 
 // fetch gets the next batch of rows, and moves to its first.
 func (s *Stmt) fetch() (bool, error) {
+	if s.conn.broken {
+		return false, ErrBroken
+	}
 	if !s.open {
 		return false, ErrClosed
 	}
@@ -287,7 +317,10 @@ func (s *Stmt) fetch() (bool, error) {
 	if timed {
 		start = time.Now()
 	}
+	defer s.conn.checkCall()
+	s.conn.calling = true
 	rc := lib.ZigoFetch(s.stmt, unsafe.Pointer(b))
+	s.conn.calling = false
 	runtime.KeepAlive(s)
 	s.row = 0
 	if b.reprepares != reprepares {
@@ -351,6 +384,9 @@ func (s *Stmt) columnNames() []string {
 	if s.names == nil {
 		s.names = make([]string, s.columns)
 		for i := range s.names {
+			if s.conn.broken {
+				break
+			}
 			s.names[i] = goString(lib.ColumnName(s.stmt, int32(i)))
 		}
 	}
@@ -361,6 +397,9 @@ func (s *Stmt) columnDeclTypes() []string {
 	if s.declTypes == nil {
 		s.declTypes = make([]string, s.columns)
 		for i := range s.declTypes {
+			if s.conn.broken {
+				break
+			}
 			s.declTypes[i] = goString(lib.ColumnDecltype(s.stmt, int32(i)))
 		}
 	}

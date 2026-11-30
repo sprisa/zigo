@@ -37,6 +37,36 @@ pub fn Slice(comptime T: type) type {
 /// A Go []byte.
 pub const Bytes = Slice(u8);
 
+const rows = @import("rows.zig");
+
+/// Settings for stream and forEach.
+pub const RowOptions = rows.Options;
+
+/// Makes a Go iterator named name over the rows that Iterator's next returns,
+/// with many in each call. next's parameter is a *Iterator, which is also
+/// what Go passes. It returns ?Row or !?Row, where Row is a struct of
+/// integers, bools, floats, enums and []const u8. A row's text must stay
+/// valid until next is called again.
+///
+///     comptime {
+///         zigo.stream("users", Users, .{});
+///     }
+pub fn stream(comptime name: []const u8, comptime Iterator: type, comptime options: RowOptions) void {
+    rows.stream(name, Iterator, options);
+}
+
+/// Makes a Go function named name that calls function for each row of a Go
+/// iterator, with many in each call. function's parameters are a pointer,
+/// which Go passes, and a Row, as for stream. It returns void or !void, and
+/// must not keep a row's text after it returns.
+///
+///     comptime {
+///         zigo.forEach("add_users", Users.add, .{});
+///     }
+pub fn forEach(comptime name: []const u8, comptime function: anytype, comptime options: RowOptions) void {
+    rows.forEach(name, function, options);
+}
+
 pub const std_options: std.Options = .{
     // Go owns signal handling and each thread's signal stack.
     .enable_segfault_handler = false,

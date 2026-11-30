@@ -21,7 +21,7 @@ type Panic = zig.Panic
 // AbortInQsort calls the Zig function abort_in_qsort.
 func AbortInQsort() {
 	// Regular path: on amd64, it calls c.stdlib.qsort, which is unbounded: it
-	// loops.
+	// calls through a register or memory.
 	zigoLib.Call0(__zigo__.Fn_abort_in_qsort)
 }
 
@@ -37,7 +37,8 @@ func CallAbort() {
 func CallAssert() {
 	// Regular path: on amd64, it calls support.__assert_fail, which is
 	// unbounded: it calls support.raisePanic__func_20, which is unbounded: it
-	// calls fmt.bufPrint__func_21, which is unbounded: it loops.
+	// calls fmt.bufPrint__func_21, which is unbounded: it calls through a
+	// register or memory.
 	zigoLib.Call0(__zigo__.Fn_call_assert)
 }
 
@@ -45,7 +46,8 @@ func CallAssert() {
 func CallExit() {
 	// Regular path: on amd64, it calls support.exit, which is unbounded: it
 	// calls support.raisePanic__func_36, which is unbounded: it calls
-	// fmt.bufPrint__func_37, which is unbounded: it loops.
+	// fmt.bufPrint__func_37, which is unbounded: it calls through a register
+	// or memory.
 	zigoLib.Call0(__zigo__.Fn_call_exit)
 }
 
@@ -53,7 +55,8 @@ func CallExit() {
 func CallRaise() {
 	// Regular path: on amd64, it calls support.raise, which is unbounded: it
 	// calls support.raisePanic__func_12, which is unbounded: it calls
-	// fmt.bufPrint__func_13, which is unbounded: it loops.
+	// fmt.bufPrint__func_13, which is unbounded: it calls through a register
+	// or memory.
 	zigoLib.Call0(__zigo__.Fn_call_raise)
 }
 
@@ -96,7 +99,9 @@ func CountLocked(count uint32) uint64 {
 
 // Env calls the Zig function env.
 func Env(name *uint8, buf []byte) int32 {
-	// Regular path: on amd64, it calls getenv, which is unbounded: it loops.
+	// Regular path: on amd64, it calls snprintf, which is unbounded: it calls
+	// vsnprintf, which is unbounded: it calls vfprintf, which is unbounded: it
+	// calls through a register or memory.
 	zigoR := zigoLib.Call3(__zigo__.Fn_env, zig.Ptr(unsafe.Pointer(name)), zig.Ptr(unsafe.Pointer(unsafe.SliceData(buf))), uintptr(len(buf)))
 	runtime.KeepAlive(name)
 	runtime.KeepAlive(buf)

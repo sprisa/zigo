@@ -11,6 +11,8 @@ import "github.com/sprisa/zigo/examples/ghostty/__zigo__/zig"
 var Image *zig.Image
 
 const (
+	Fn_cells_free                                     = 0
+	Fn_cells_new                                      = 0
 	Fn_ghostty_alloc                                  = 0
 	Fn_ghostty_build_info                             = 0
 	Fn_ghostty_cell_get                               = 0
@@ -220,4 +222,5 @@ const (
 	Fn_ghostty_unicode_codepoint_width                = 0
 	Fn_ghostty_unicode_grapheme_width                 = 0
 	Fn_ghostty_version                                = 0
+	Fn_zigo_stream_read_cells                         = 0
 )

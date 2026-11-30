@@ -11,8 +11,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-
-	"github.com/sprisa/zigo/sqlite/lib"
 )
 
 // driverName is the name of the database/sql driver. As with
@@ -56,6 +54,7 @@ var (
 	_ driver.ExecerContext      = (*driverConn)(nil)
 	_ driver.QueryerContext     = (*driverConn)(nil)
 	_ driver.Pinger             = (*driverConn)(nil)
+	_ driver.Validator          = (*driverConn)(nil)
 	_ driver.NamedValueChecker  = (*driverConn)(nil)
 	_ driver.StmtExecContext    = (*driverStmt)(nil)
 	_ driver.StmtQueryContext   = (*driverStmt)(nil)
@@ -66,8 +65,12 @@ func (c *driverConn) Close() error { return c.c.Close() }
 // Raw returns the connection, for use through sql.Conn.Raw.
 func (c *driverConn) Raw() *Conn { return c.c }
 
+// IsValid implements driver.Validator. database/sql calls it before it keeps
+// a connection for reuse, and otherwise closes it.
+func (c *driverConn) IsValid() bool { return c.c.usable() == nil }
+
 func (c *driverConn) Ping(ctx context.Context) error {
-	if c.c.db == nil {
+	if c.c.usable() != nil {
 		return driver.ErrBadConn
 	}
 	return ctx.Err()
@@ -354,8 +357,9 @@ func (c *Conn) watch(ctx context.Context) (*watcher, error) {
 	return w, nil
 }
 
-// interrupt interrupts the connection until stop. SQLite forgets an
-// interrupt that comes just before a statement starts, so once is not enough.
+// interrupt interrupts the connection until stop, or until it is closed or
+// broken. After a panic, nothing may call stop. SQLite forgets an interrupt
+// that comes just before a statement starts, so once is not enough.
 func (w *watcher) interrupt() {
 	for {
 		w.mu.Lock()
@@ -363,8 +367,12 @@ func (w *watcher) interrupt() {
 			w.mu.Unlock()
 			return
 		}
-		w.conn.Interrupt()
+		w.conn.interrupts.Add(1)
+		open := w.conn.interrupt()
 		w.mu.Unlock()
+		if !open {
+			return
+		}
 		time.Sleep(time.Millisecond)
 	}
 }
@@ -417,7 +425,7 @@ func (s *Stmt) bindNext(args []driver.NamedValue) ([]driver.NamedValue, error) {
 
 func (s *Stmt) bindNamed(args []driver.NamedValue) error {
 	for i := range s.params {
-		name := goString(lib.BindParameterName(s.stmt, int32(i+1)))
+		name := s.paramName(i + 1)
 		found := false
 		for j := range args {
 			// Names start with :, @ or $, which sql.Named leaves out.
