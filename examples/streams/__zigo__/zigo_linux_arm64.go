@@ -16,30 +16,31 @@ var data string
 // Image is the Zig library for this platform.
 var Image = &zig.Image{
 	Data:         data,
-	RelocsAt:     54332,
-	SymbolsAt:    54580,
+	RelocsAt:     54340,
+	ImportsAt:    54588,
+	SymbolsAt:    54589,
 	MemSize:      218384,
-	AuxvOffset:   184944,
-	ThreadLocals: &zig.ThreadLocals{Start: 114492, FileSize: 0, MemSize: 4, Align: 4},
+	AuxvOffset:   184952,
+	ThreadLocals: &zig.ThreadLocals{Start: 114500, FileSize: 0, MemSize: 4, Align: 4},
 	Segments: []zig.Segment{
 		{Start: 0, End: 28232, Data: 0, Size: 28232, Writable: false, Executable: false},
-		{Start: 93768, End: 114492, Data: 28232, Size: 20724, Writable: false, Executable: true},
-		{Start: 180032, End: 218384, Data: 48956, Size: 5376, Writable: true, Executable: false},
+		{Start: 93768, End: 114500, Data: 28232, Size: 20732, Writable: false, Executable: true},
+		{Start: 180040, End: 218384, Data: 48964, Size: 5376, Writable: true, Executable: false},
 	},
 }
 
 // Offsets of the exported functions in the image.
 const (
-	Fn_echo_size                = 110292
-	Fn_parser_free              = 110312
-	Fn_parser_new               = 110404
-	Fn_zigo_each_add_entries    = 104372
-	Fn_zigo_each_add_numbers    = 96664
-	Fn_zigo_each_add_singly     = 96664
-	Fn_zigo_each_put            = 97152
-	Fn_zigo_stream_count        = 96468
-	Fn_zigo_stream_count_singly = 98708
-	Fn_zigo_stream_echo         = 97496
-	Fn_zigo_stream_parse        = 99228
-	Fn_zigo_stream_texts        = 98180
+	Fn_echo_size                = 110300
+	Fn_parser_free              = 110320
+	Fn_parser_new               = 110412
+	Fn_zigo_each_add_entries    = 104380
+	Fn_zigo_each_add_numbers    = 96672
+	Fn_zigo_each_add_singly     = 96672
+	Fn_zigo_each_put            = 97160
+	Fn_zigo_stream_count        = 96476
+	Fn_zigo_stream_count_singly = 98716
+	Fn_zigo_stream_echo         = 97504
+	Fn_zigo_stream_parse        = 99236
+	Fn_zigo_stream_texts        = 98188
 )

@@ -19,7 +19,7 @@ import (
 // which Go's runtime also uses. musl reads it in one function per
 // architecture, __get_tp. zigo builds musl with one that finds the data from
 // the stack pointer instead, at the end of the Zig stack's aligned slot (see
-// zig/stack_linux.go), so calls leave Go's thread pointer alone.
+// zig/stack_native.go), so calls leave Go's thread pointer alone.
 //
 // zig/libc holds the rest: init.c replaces musl's startup, support.zig
 // replaces functions that do not suit a Go process, and malloc.zig replaces
@@ -137,8 +137,8 @@ func libc(cacheDir string, t target, zig zigEnv, l layout) ([]string, error) {
 		return nil, err
 	}
 	zigCache := filepath.Join(work, "cache")
-	if err := run("", t.goarch+" libc", "zig", "build-exe", empty, "-lc",
-		"-target", t.zigArch+"-linux-musl", "-mcpu="+t.cpu, "-OReleaseFast", "-fPIE", "-static",
+	if err := run("", t.String()+" libc", "zig", "build-exe", empty, "-lc",
+		"-target", t.zigTarget(true), "-mcpu="+t.cpu, "-OReleaseFast", "-fPIE", "-static",
 		"--zig-lib-dir", lib, "--cache-dir", zigCache, "--global-cache-dir", zigCache,
 		"-femit-bin="+filepath.Join(work, "main")); err != nil {
 		return nil, err
@@ -158,8 +158,8 @@ func libc(cacheDir string, t target, zig zigEnv, l layout) ([]string, error) {
 	}
 
 	musl := filepath.Join(lib, "libc", "musl")
-	if err := run("", t.goarch+" libc init", "zig", "cc", "-c", filepath.Join(work, "init.c"),
-		"-target", t.zigArch+"-linux-musl", "-mcpu="+t.cpu,
+	if err := run("", t.String()+" libc init", "zig", "cc", "-c", filepath.Join(work, "init.c"),
+		"-target", t.zigTarget(true), "-mcpu="+t.cpu,
 		"-std=c99", "-D_XOPEN_SOURCE=700", "-O2", "-fPIC", "-ffunction-sections",
 		"-fno-stack-protector", "-fno-sanitize=all",
 		"-I"+filepath.Join(musl, "arch", t.zigArch), "-I"+filepath.Join(musl, "arch", "generic"),
@@ -169,7 +169,7 @@ func libc(cacheDir string, t target, zig zigEnv, l layout) ([]string, error) {
 	}
 	args := append([]string{"build-obj"}, compileFlags(t, "ReleaseFast", false)...)
 	args = append(args, "-Mroot="+filepath.Join(work, "support.zig"), "-femit-bin="+filepath.Join(out, "support.o"))
-	if err := run("", t.goarch+" libc support", "zig", args...); err != nil {
+	if err := run("", t.String()+" libc support", "zig", args...); err != nil {
 		return nil, err
 	}
 
@@ -309,11 +309,17 @@ func checkUnsafe(linked string, missing []string) error {
 	var problems []string
 	for _, name := range called {
 		if kept[name] {
-			problems = append(problems, fmt.Sprintf("\n  %s %s", name, unsafeFunctions[name]))
+			problems = append(problems, unsafeProblem(name))
 		}
 	}
-	if len(problems) > 0 {
-		return fmt.Errorf("the library calls libc functions that are not safe inside a Go program:%s", strings.Join(problems, ""))
+	return unsafeError(problems)
+}
+
+func unsafeProblem(name string) string { return "\n  " + name + " " + unsafeFunctions[name] }
+
+func unsafeError(problems []string) error {
+	if len(problems) == 0 {
+		return nil
 	}
-	return nil
+	return fmt.Errorf("the library calls libc functions that are not safe inside a Go program:%s", strings.Join(problems, ""))
 }

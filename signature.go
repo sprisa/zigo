@@ -4,6 +4,7 @@ import (
 	"debug/dwarf"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 )
@@ -22,9 +23,11 @@ type export struct {
 	rows *rowFunc // For a stream or bulk input function, or nil.
 
 	unsupported string // Why zigo cannot call it, if it cannot.
-	fast        bool   // Call it without the scheduler handoff.
+	// fastOn has whether each platform calls it without the scheduler
+	// handoff.
+	fastOn map[string]bool
 	// bounded reports whether the analysis proved it bounded on every
-	// platform; unboundedReason says why not.
+	// platform; unboundedReason says why not, for the first where it did not.
 	bounded         bool
 	unboundedReason string
 }
@@ -55,6 +58,9 @@ type goType struct {
 	size int64
 	// ctype is the layout, for kindStruct. nameTypes sets name.
 	ctype *cType
+	// wrapper is the layout of the struct around an integer, for kindInt, or
+	// nil. See valueType.
+	wrapper *cType
 }
 
 // describe formats e's Go signature, for messages.
@@ -68,6 +74,16 @@ func (e export) describe() string {
 		s += " " + e.result.name
 	}
 	return s
+}
+
+// fast reports whether any platform calls e without the scheduler handoff.
+func (e export) fast() bool {
+	return slices.Contains(slices.Collect(maps.Values(e.fastOn)), true)
+}
+
+// fastOnSome reports whether only some platforms do.
+func (e export) fastOnSome() bool {
+	return e.fast() && slices.Contains(slices.Collect(maps.Values(e.fastOn)), false)
 }
 
 // goName is e's name in Go. trim is removed from the front first.
@@ -96,24 +112,24 @@ type skipped struct {
 }
 
 // readSignatures finds each export's parameters and result in the debug
-// info, matching functions by address. It returns the addresses of those it
-// found. If zigo does not support an export's signature, it says why there.
-func readSignatures(d *dwarf.Data, exports []export) (map[uint64]bool, error) {
+// info, matching functions by address. It adds the addresses of those it
+// finds to found. If zigo does not support an export's signature, it says why
+// there.
+func readSignatures(d *dwarf.Data, address addressFunc, exports []export, found map[uint64]bool) error {
 	// A function can be exported with several names.
 	byAddr := map[uint64][]*export{}
 	for i := range exports {
 		byAddr[exports[i].addr] = append(byAddr[exports[i].addr], &exports[i])
 	}
-	found := map[uint64]bool{}
 	zig := false
 	r := d.Reader()
 	for {
 		entry, err := r.Next()
 		if err != nil {
-			return nil, err
+			return err
 		}
 		if entry == nil {
-			return found, nil
+			return nil
 		}
 		if entry.Tag == dwarf.TagCompileUnit {
 			producer, _ := entry.Val(dwarf.AttrProducer).(string)
@@ -123,6 +139,9 @@ func readSignatures(d *dwarf.Data, exports []export) (map[uint64]bool, error) {
 			continue
 		}
 		low, ok := entry.Val(dwarf.AttrLowpc).(uint64)
+		if ok {
+			low, ok = address(low)
+		}
 		names := byAddr[low]
 		if !ok || len(names) == 0 || found[low] {
 			if entry.Children {
@@ -169,16 +188,26 @@ func checkPlatforms(exports []export, skips []skipped, images map[string]*image)
 	var same []export
 	for _, e := range exports {
 		reason := ""
-		for _, t := range targets {
-			other, ok := images[t.goarch].signatures[e.name]
+		for _, t := range builtTargets(images) {
+			if reason != "" {
+				break
+			}
+			// This does not depend on that platform's debug info, which can
+			// have another name for the function.
+			if t.String() == darwinARM64.String() && e.unclearStruct() {
+				reason = fmt.Sprintf("on %s, it has a packed struct, or an extern struct of one integer called bits, "+
+					"which are passed differently there, but zigo cannot tell which it is", t)
+				break
+			}
+			other, ok := images[t.String()].signatures[e.name]
 			if e.adapter() == noAdapter || !ok || other.debugName != e.name {
 				continue
 			}
 			switch {
 			case other.unsupported != "":
-				reason = fmt.Sprintf("on %s, %s", t.goarch, other.unsupported)
+				reason = fmt.Sprintf("on %s, %s", t, other.unsupported)
 			case len(other.params) == len(e.params) && (other.result == nil) == (e.result == nil) && other.shape() != e.shape():
-				reason = fmt.Sprintf("its parameters or result are different on %s", t.goarch)
+				reason = fmt.Sprintf("its parameters or result are different on %s", t)
 			}
 		}
 		if reason != "" {

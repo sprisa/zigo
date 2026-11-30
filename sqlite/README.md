@@ -4,7 +4,7 @@
 
 In the [benchmarks](#benchmarks) below, its best times through `database/sql` beat mattn/go-sqlite3 (cgo), modernc and ncruces in 14 of 15 tests, 10 of them clearly. In the other, mattn/go-sqlite3 is 3% ahead, which is less than the times vary. Plain C is still faster for most work, but [`Table`](#all-the-rows-at-once) keeps a million rows about as fast as the benchmark's C program does, with almost half the memory.
 
-**Status:** very experimental. Do not trust it with data you cannot lose. It runs on Linux, amd64 and arm64. Elsewhere it compiles, and opening a database returns `sqlite.ErrUnsupported`.
+**Status:** very experimental. Do not trust it with data you cannot lose. It runs on Linux and macOS 13 or later, on amd64 and arm64. Elsewhere it compiles, and opening a database returns `sqlite.ErrUnsupported`.
 
 It includes SQLite 3.54.1, with FTS3, FTS5, R-Tree, Geopoly, JSON, the math functions, `dbstat` and `STAT4`.
 

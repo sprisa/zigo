@@ -1,5 +1,6 @@
 //! An example of streams and bulk input, which pass many rows in each call.
 const std = @import("std");
+const builtin = @import("builtin");
 const zigo = @import("zigo");
 
 const gpa = std.heap.smp_allocator;
@@ -120,10 +121,16 @@ const Counter = extern struct {
 };
 
 fn sleep(us: u64) void {
-    const linux = std.os.linux;
-    var t: linux.timespec = .{ .sec = @intCast(us / 1_000_000), .nsec = @intCast(us % 1_000_000 * 1000) };
+    const sec, const nsec = .{ us / 1_000_000, us % 1_000_000 * 1000 };
     // Go's signals interrupt it.
-    while (linux.errno(linux.nanosleep(&t, &t)) == .INTR) {}
+    if (builtin.os.tag == .linux) {
+        const linux = std.os.linux;
+        var t: linux.timespec = .{ .sec = @intCast(sec), .nsec = @intCast(nsec) };
+        while (linux.errno(linux.nanosleep(&t, &t)) == .INTR) {}
+    } else {
+        var t: std.c.timespec = .{ .sec = @intCast(sec), .nsec = @intCast(nsec) };
+        while (std.c.nanosleep(&t, &t) != 0 and std.c._errno().* == @backingInt(std.c.E.INTR)) {}
+    }
 }
 
 /// The same, one at a time.

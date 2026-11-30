@@ -50,7 +50,7 @@ func TestSkipped(t *testing.T) {
 		"skip_long_double":   "long double of 16 bytes",
 		"skip_packed":        "its field b is at byte 1, rather than 4",
 		// Only amd64's build shows this one.
-		"skip_platform":      "different on amd64",
+		"skip_platform":      "different on linux/amd64",
 		"skip_pointer_union": "garbage collector would not see the pointer in its field p",
 		"skip_va_list":       "va_list",
 		"skip_vector":        "not supported",

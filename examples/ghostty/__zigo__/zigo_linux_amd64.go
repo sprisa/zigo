@@ -17,7 +17,8 @@ var data string
 var Image = &zig.Image{
 	Data:         data,
 	RelocsAt:     2487498,
-	SymbolsAt:    2491744,
+	ImportsAt:    2491744,
+	SymbolsAt:    2491745,
 	MemSize:      2561792,
 	AuxvOffset:   2475440,
 	ThreadLocals: &zig.ThreadLocals{Start: 2376960, FileSize: 0, MemSize: 28, Align: 8},
@@ -242,4 +243,11 @@ const (
 	Fn_ghostty_unicode_grapheme_width                 = 2013056
 	Fn_ghostty_version                                = 983504
 	Fn_zigo_stream_read_cells                         = 641008
+)
+
+// Whether this platform uses the fast path, for functions that only some do.
+const (
+	Fast_ghostty_kitty_graphics_placement_grid_size  = true
+	Fast_ghostty_kitty_graphics_placement_pixel_size = true
+	Fast_ghostty_snapshot_decoder_get                = false
 )

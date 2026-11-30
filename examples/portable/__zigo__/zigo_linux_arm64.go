@@ -16,23 +16,24 @@ var data string
 // Image is the Zig library for this platform.
 var Image = &zig.Image{
 	Data:       data,
-	RelocsAt:   13064,
-	SymbolsAt:  13079,
+	RelocsAt:   13072,
+	ImportsAt:  13087,
+	SymbolsAt:  13088,
 	MemSize:    228088,
 	AuxvOffset: -1,
-	LibcInit:   72636,
-	ThreadInit: 72956,
+	LibcInit:   72644,
+	ThreadInit: 72964,
 	Segments: []zig.Segment{
 		{Start: 0, End: 3260, Data: 0, Size: 3260, Writable: false, Executable: false},
-		{Start: 68796, End: 78304, Data: 3260, Size: 9508, Writable: false, Executable: true},
-		{Start: 143840, End: 228088, Data: 12768, Size: 296, Writable: true, Executable: false},
+		{Start: 68796, End: 78312, Data: 3260, Size: 9516, Writable: false, Executable: true},
+		{Start: 143848, End: 228088, Data: 12776, Size: 296, Writable: true, Executable: false},
 	},
 }
 
 // Offsets of the exported functions in the image.
 const (
-	Fn_call_abort      = 71508
-	Fn_divide          = 71520
-	Fn_keep_libc_state = 71544
-	Fn_use_stack       = 72424
+	Fn_call_abort      = 71516
+	Fn_divide          = 71528
+	Fn_keep_libc_state = 71552
+	Fn_use_stack       = 72432
 )

@@ -102,6 +102,35 @@ func TestDamagedTables(t *testing.T) {
 	}
 }
 
+func TestImports(t *testing.T) {
+	img := &image{imports: []machoImport{
+		{slot: 8, name: "malloc"}, {slot: 16, name: "_exit", weak: true}, {slot: 1 << 30, name: "realpath$DARWIN_EXTSN", addend: -1 << 31},
+		{slot: 1<<30 + 8, name: "environ", addend: 1<<31 - 1},
+	}}
+	table := img.packImports()
+	got, err := zig.DecodeImports(string(table))
+	if err != nil || len(got) != len(img.imports) {
+		t.Fatal(got, err)
+	}
+	for i, im := range img.imports {
+		if want := (zig.Import{Offset: im.slot, Weak: im.weak, Addend: int32(im.addend), Name: im.name}); got[i] != want {
+			t.Errorf("import %d is %+v, want %+v", i, got[i], want)
+		}
+	}
+	for n := range len(table) {
+		if _, err := zig.DecodeImports(string(table[:n])); err == nil {
+			t.Errorf("decoded imports cut to %d of %d bytes", n, len(table))
+		}
+	}
+	if got, err := zig.DecodeImports(string((&image{}).packImports())); err != nil || len(got) != 0 {
+		t.Errorf("no imports became %v, %v", got, err)
+	}
+	// Only 32 bits fit.
+	if err := checkImport(machoImport{name: "a", addend: 1 << 31}); err == nil {
+		t.Error("an addend that does not fit has no error")
+	}
+}
+
 func TestUnsortedTables(t *testing.T) {
 	for name, img := range map[string]*image{
 		"relocations": {relocs: []uint32{8, 0}},

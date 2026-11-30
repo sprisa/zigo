@@ -271,8 +271,9 @@ func TestStackOverflowFaults(t *testing.T) {
 	if err == nil {
 		t.Fatalf("overflowing the stack exited cleanly:\n%s", out)
 	}
-	if !strings.Contains(string(out), "SIGSEGV") {
-		t.Errorf("want a SIGSEGV crash report, got:\n%s", out)
+	// On macOS, it is SIGBUS.
+	if !strings.Contains(string(out), "SIGSEGV") && !strings.Contains(string(out), "SIGBUS") {
+		t.Errorf("want a SIGSEGV or SIGBUS crash report, got:\n%s", out)
 	}
 }
 

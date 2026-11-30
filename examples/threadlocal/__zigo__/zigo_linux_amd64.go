@@ -17,7 +17,8 @@ var data string
 var Image = &zig.Image{
 	Data:         data,
 	RelocsAt:     8747,
-	SymbolsAt:    8754,
+	ImportsAt:    8754,
+	SymbolsAt:    8755,
 	MemSize:      49928,
 	AuxvOffset:   -1,
 	ThreadLocals: &zig.ThreadLocals{Start: 16704, FileSize: 8, MemSize: 28, Align: 8},
@@ -35,4 +36,11 @@ const (
 	Fn_panic_with_threadlocal = 9072
 	Fn_read_and_change        = 11792
 	Fn_thread_id              = 9376
+)
+
+// Whether this platform uses the fast path, for functions that only some do.
+const (
+	Fast_bump                   = true
+	Fast_panic_with_threadlocal = true
+	Fast_read_and_change        = true
 )

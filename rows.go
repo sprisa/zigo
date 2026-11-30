@@ -1,7 +1,6 @@
 package main
 
 import (
-	"debug/elf"
 	"errors"
 	"fmt"
 	"go/ast"
@@ -53,50 +52,42 @@ func isRowSymbol(name string) bool {
 // readRowFuncs returns the streams and bulk input functions in an object
 // file, by symbol.
 func readRowFuncs(path string) (map[string]*rowFunc, error) {
-	f, err := elf.Open(path)
-	if err != nil {
-		return nil, err
-	}
-	defer f.Close()
-	symbols, err := f.Symbols()
+	symbols, err := readObject(path)
 	if err != nil {
 		return nil, err
 	}
 	funcs := map[string]*rowFunc{}
 	for _, s := range symbols {
-		if !strings.HasPrefix(s.Name, schemaPrefix) || int(s.Section) >= len(f.Sections) || s.Section == elf.SHN_UNDEF {
+		if !strings.HasPrefix(s.name, schemaPrefix) || s.undefined {
 			continue
 		}
-		data, err := f.Sections[s.Section].Data()
+		fn, err := readRowFunc(string(s.data))
 		if err != nil {
-			return nil, err
-		}
-		if s.Value > uint64(len(data)) || s.Size > uint64(len(data))-s.Value {
-			return nil, fmt.Errorf("%s is outside its section", s.Name)
-		}
-		fn, err := readRowFunc(string(data[s.Value : s.Value+s.Size]))
-		if err != nil {
-			return nil, fmt.Errorf("%s: %w", s.Name, err)
+			return nil, fmt.Errorf("%s: %w", s.name, err)
 		}
 		funcs[fn.symbol()] = fn
 	}
 	return funcs, nil
 }
 
-// readRowFunc reads what schemaText in rows.zig writes. It checks that the
-// row's layout is the one Go's compiler will use.
+// readRowFunc reads what schemaText in rows.zig writes, and ignores anything
+// after it. It checks that the row's layout is the one Go's compiler will
+// use.
 func readRowFunc(schema string) (*rowFunc, error) {
 	parts := strings.Split(schema, "\x00")
-	const header = 8
-	if len(parts) < header+4 || (len(parts)-header)%3 != 1 || parts[len(parts)-1] != "" {
+	const header = 9
+	var numbers [4]uint64 // The last is how many fields there are.
+	if len(parts) < header+1 {
 		return nil, errors.New("its description is malformed")
 	}
-	var numbers [3]uint64
 	for i := range numbers {
 		var err error
 		if numbers[i], err = strconv.ParseUint(parts[5+i], 10, 31); err != nil {
 			return nil, fmt.Errorf("its description is malformed: %w", err)
 		}
+	}
+	if numbers[3] == 0 || uint64(len(parts)-header) <= 3*numbers[3] {
+		return nil, errors.New("its description is malformed")
 	}
 	f := &rowFunc{
 		input: parts[0] == "each", name: parts[1], source: parts[2], fails: parts[4] == "true",
@@ -106,7 +97,7 @@ func readRowFunc(schema string) (*rowFunc, error) {
 	if goName := exportedName(f.name, ""); !token.IsIdentifier(f.name) || !token.IsIdentifier(goName) || !token.IsExported(goName) {
 		return nil, fmt.Errorf("%q does not make a Go function's name", f.name)
 	}
-	for field := parts[header : len(parts)-1]; len(field) > 0; field = field[3:] {
+	for field := parts[header : header+3*numbers[3]]; len(field) > 0; field = field[3:] {
 		typ, err := rowFieldType(field[1])
 		if err != nil {
 			return nil, err
@@ -156,10 +147,10 @@ func addRowFuncs(exports []export, funcs map[string]*rowFunc, images map[string]
 	if found != len(funcs) {
 		return fmt.Errorf("the library has %d streams and bulk input functions, but zigo can only call %d", len(funcs), found)
 	}
-	for _, t := range targets {
+	for _, t := range builtTargets(images) {
 		for symbol, f := range funcs {
-			if other, ok := images[t.goarch].rowFuncs[symbol]; !ok || other.shape() != f.shape() {
-				return fmt.Errorf("%s has different rows, or is missing, on %s", f.name, t.goarch)
+			if other, ok := images[t.String()].rowFuncs[symbol]; !ok || other.shape() != f.shape() {
+				return fmt.Errorf("%s has different rows, or is missing, on %s", f.name, t)
 			}
 		}
 	}

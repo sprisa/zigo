@@ -107,7 +107,9 @@ func TestStackSize(t *testing.T) {
 	}
 	cmd := exec.Command(os.Args[0], "-test.run=^TestStackSize$")
 	cmd.Env = append(os.Environ(), "ZIGO_OVERFLOW=1")
-	if out, err := cmd.CombinedOutput(); err == nil || !strings.Contains(string(out), "SIGSEGV") {
+	out, err := cmd.CombinedOutput()
+	// On macOS, it is SIGBUS.
+	if err == nil || !strings.Contains(string(out), "SIGSEGV") && !strings.Contains(string(out), "SIGBUS") {
 		t.Errorf("overflowing an 8 MiB stack: %v\n%.500s", err, out)
 	}
 }

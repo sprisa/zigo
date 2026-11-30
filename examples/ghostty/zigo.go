@@ -137,7 +137,7 @@ type zigoRawCell struct {
 
 // CellsFree calls the Zig function cells_free.
 func CellsFree(c unsafe.Pointer) {
-	// Regular path: on amd64, it calls heap.SmpAllocator.free, which is
+	// Regular path: on linux/amd64, it calls heap.SmpAllocator.free, which is
 	// unbounded: it loops.
 	zigoLib.Call1(__zigo__.Fn_cells_free, zig.Ptr(c))
 	runtime.KeepAlive(c)
@@ -145,8 +145,9 @@ func CellsFree(c unsafe.Pointer) {
 
 // CellsNew calls the Zig function cells_new.
 func CellsNew(state unsafe.Pointer, out unsafe.Pointer) bool {
-	// Regular path: on amd64, it calls cells.cells_free, which is unbounded:
-	// it calls heap.SmpAllocator.free, which is unbounded: it loops.
+	// Regular path: on linux/amd64, it calls cells.cells_free, which is
+	// unbounded: it calls heap.SmpAllocator.free, which is unbounded: it
+	// loops.
 	zigoR := zigoLib.Call2(__zigo__.Fn_cells_new, zig.Ptr(state), zig.Ptr(out))
 	runtime.KeepAlive(state)
 	runtime.KeepAlive(out)
@@ -155,7 +156,7 @@ func CellsNew(state unsafe.Pointer, out unsafe.Pointer) bool {
 
 // Alloc calls the Zig function ghostty_alloc.
 func Alloc(alloc unsafe.Pointer, len_ uint) uintptr {
-	// Regular path: on amd64, it calls through a register or memory.
+	// Regular path: on linux/amd64, it calls through a register or memory.
 	zigoR := zigoLib.Call2(__zigo__.Fn_ghostty_alloc, zig.Ptr(alloc), uintptr(len_))
 	runtime.KeepAlive(alloc)
 	return zigoR
@@ -179,7 +180,7 @@ func CellGet(cell uint64, data uint32, out unsafe.Pointer) int32 {
 
 // CellGetMulti calls the Zig function ghostty_cell_get_multi.
 func CellGetMulti(cell uint64, count uint, keys unsafe.Pointer, values unsafe.Pointer, outWritten *uint) int32 {
-	// Regular path: on amd64, it loops.
+	// Regular path: on linux/amd64, it loops.
 	zigoR := zigoLib.Call5(__zigo__.Fn_ghostty_cell_get_multi, uintptr(cell), uintptr(count), zig.Ptr(keys), zig.Ptr(values), zig.Ptr(unsafe.Pointer(outWritten)))
 	runtime.KeepAlive(keys)
 	runtime.KeepAlive(values)
@@ -189,8 +190,8 @@ func CellGetMulti(cell uint64, count uint, keys unsafe.Pointer, values unsafe.Po
 
 // ColorContrast calls the Zig function ghostty_color_contrast.
 func ColorContrast(a unsafe.Pointer, b unsafe.Pointer) float64 {
-	// Regular path: on amd64, it calls terminal.c.color.contrast, which is
-	// unbounded: it calls math.pow.pow__func_3315, which is unbounded: it
+	// Regular path: on linux/amd64, it calls terminal.c.color.contrast, which
+	// is unbounded: it calls math.pow.pow__func_3315, which is unbounded: it
 	// loops.
 	zigoR := zigoLib.Call2(__zigo__.Fn_ghostty_color_contrast, zig.Ptr(a), zig.Ptr(b))
 	runtime.KeepAlive(a)
@@ -200,8 +201,8 @@ func ColorContrast(a unsafe.Pointer, b unsafe.Pointer) float64 {
 
 // ColorLuminance calls the Zig function ghostty_color_luminance.
 func ColorLuminance(c unsafe.Pointer) float64 {
-	// Regular path: on amd64, it calls terminal.c.color.luminance, which is
-	// unbounded: it calls math.pow.pow__func_3315, which is unbounded: it
+	// Regular path: on linux/amd64, it calls terminal.c.color.luminance, which
+	// is unbounded: it calls math.pow.pow__func_3315, which is unbounded: it
 	// loops.
 	zigoR := zigoLib.Call1(__zigo__.Fn_ghostty_color_luminance, zig.Ptr(c))
 	runtime.KeepAlive(c)
@@ -210,14 +211,14 @@ func ColorLuminance(c unsafe.Pointer) float64 {
 
 // ColorPaletteDefault calls the Zig function ghostty_color_palette_default.
 func ColorPaletteDefault(out unsafe.Pointer) {
-	// Regular path: on amd64, it loops.
+	// Regular path: on linux/amd64, it loops.
 	zigoLib.Call1(__zigo__.Fn_ghostty_color_palette_default, zig.Ptr(out))
 	runtime.KeepAlive(out)
 }
 
 // ColorPaletteGenerate calls the Zig function ghostty_color_palette_generate.
 func ColorPaletteGenerate(base unsafe.Pointer, skip unsafe.Pointer, bg unsafe.Pointer, fg unsafe.Pointer, harmonious bool, out unsafe.Pointer) {
-	// Regular path: on amd64, it loops.
+	// Regular path: on linux/amd64, it loops.
 	zigoLib.Call6(__zigo__.Fn_ghostty_color_palette_generate, zig.Ptr(base), zig.Ptr(skip), zig.Ptr(bg), zig.Ptr(fg), zig.Bool(harmonious), zig.Ptr(out))
 	runtime.KeepAlive(base)
 	runtime.KeepAlive(skip)
@@ -228,8 +229,8 @@ func ColorPaletteGenerate(base unsafe.Pointer, skip unsafe.Pointer, bg unsafe.Po
 
 // ColorParse calls the Zig function ghostty_color_parse.
 func ColorParse(value *uint8, len_ uint, out unsafe.Pointer) int32 {
-	// Regular path: on amd64, it calls terminal.color.RGB.parse, which is
-	// unbounded: it loops.
+	// Regular path: on linux/amd64, it calls terminal.color.RGB.parse, which
+	// is unbounded: it loops.
 	zigoR := zigoLib.Call3(__zigo__.Fn_ghostty_color_parse, zig.Ptr(unsafe.Pointer(value)), uintptr(len_), zig.Ptr(out))
 	runtime.KeepAlive(value)
 	runtime.KeepAlive(out)
@@ -238,7 +239,7 @@ func ColorParse(value *uint8, len_ uint, out unsafe.Pointer) int32 {
 
 // ColorParsePaletteEntry calls the Zig function ghostty_color_parse_palette_entry.
 func ColorParsePaletteEntry(value *uint8, len_ uint, outIndex *uint8, outRgb unsafe.Pointer) int32 {
-	// Regular path: on amd64, it loops.
+	// Regular path: on linux/amd64, it loops.
 	zigoR := zigoLib.Call4(__zigo__.Fn_ghostty_color_parse_palette_entry, zig.Ptr(unsafe.Pointer(value)), uintptr(len_), zig.Ptr(unsafe.Pointer(outIndex)), zig.Ptr(outRgb))
 	runtime.KeepAlive(value)
 	runtime.KeepAlive(outIndex)
@@ -248,7 +249,7 @@ func ColorParsePaletteEntry(value *uint8, len_ uint, outIndex *uint8, outRgb uns
 
 // ColorParseX11 calls the Zig function ghostty_color_parse_x11.
 func ColorParseX11(name *uint8, len_ uint, out unsafe.Pointer) int32 {
-	// Regular path: on amd64, it loops.
+	// Regular path: on linux/amd64, it loops.
 	zigoR := zigoLib.Call3(__zigo__.Fn_ghostty_color_parse_x11, zig.Ptr(unsafe.Pointer(name)), uintptr(len_), zig.Ptr(out))
 	runtime.KeepAlive(name)
 	runtime.KeepAlive(out)
@@ -275,7 +276,7 @@ func ColorRgbGet(c unsafe.Pointer, r *uint8, g *uint8, b *uint8) {
 
 // ColorSchemeReportEncode calls the Zig function ghostty_color_scheme_report_encode.
 func ColorSchemeReportEncode(scheme uint32, out *uint8, outLen uint, outWritten *uint) int32 {
-	// Regular path: on amd64, it calls
+	// Regular path: on linux/amd64, it calls
 	// terminal.device_status.encodeColorSchemeReport, which is unbounded: it
 	// calls Io.Writer.writeAll, which is unbounded: it loops.
 	zigoR := zigoLib.Call4(__zigo__.Fn_ghostty_color_scheme_report_encode, uintptr(scheme), zig.Ptr(unsafe.Pointer(out)), uintptr(outLen), zig.Ptr(unsafe.Pointer(outWritten)))
@@ -298,7 +299,7 @@ func ColorX11Names() uintptr {
 
 // FocusEncode calls the Zig function ghostty_focus_encode.
 func FocusEncode(event uint32, out *uint8, outLen uint, outWritten *uint) int32 {
-	// Regular path: on amd64, it calls terminal.focus.encode, which is
+	// Regular path: on linux/amd64, it calls terminal.focus.encode, which is
 	// unbounded: it calls Io.Writer.writeAll, which is unbounded: it loops.
 	zigoR := zigoLib.Call4(__zigo__.Fn_ghostty_focus_encode, uintptr(event), zig.Ptr(unsafe.Pointer(out)), uintptr(outLen), zig.Ptr(unsafe.Pointer(outWritten)))
 	runtime.KeepAlive(out)
@@ -308,8 +309,8 @@ func FocusEncode(event uint32, out *uint8, outLen uint, outWritten *uint) int32 
 
 // FormatterFormat calls the Zig function ghostty_formatter_format.
 func FormatterFormat(formatter unsafe.Pointer, writer Writer) int32 {
-	// Regular path: on amd64, it calls terminal.c.formatter.format, which is
-	// unbounded: it calls through a register or memory.
+	// Regular path: on linux/amd64, it calls terminal.c.formatter.format,
+	// which is unbounded: it calls through a register or memory.
 	zigoArgs := &struct {
 		a0 unsafe.Pointer
 		a1 Writer
@@ -325,7 +326,7 @@ func FormatterFormat(formatter unsafe.Pointer, writer Writer) int32 {
 
 // FormatterFormatAlloc calls the Zig function ghostty_formatter_format_alloc.
 func FormatterFormatAlloc(formatter unsafe.Pointer, alloc unsafe.Pointer, outPtr unsafe.Pointer, outLen *uint) int32 {
-	// Regular path: on amd64, it calls through a register or memory.
+	// Regular path: on linux/amd64, it calls through a register or memory.
 	zigoR := zigoLib.Call4(__zigo__.Fn_ghostty_formatter_format_alloc, zig.Ptr(formatter), zig.Ptr(alloc), zig.Ptr(outPtr), zig.Ptr(unsafe.Pointer(outLen)))
 	runtime.KeepAlive(formatter)
 	runtime.KeepAlive(alloc)
@@ -336,7 +337,7 @@ func FormatterFormatAlloc(formatter unsafe.Pointer, alloc unsafe.Pointer, outPtr
 
 // FormatterFormatBuf calls the Zig function ghostty_formatter_format_buf.
 func FormatterFormatBuf(formatter unsafe.Pointer, out *uint8, outLen uint, outWritten *uint) int32 {
-	// Regular path: on amd64, it calls
+	// Regular path: on linux/amd64, it calls
 	// terminal.formatter.TerminalFormatter.format, which is unbounded: it
 	// loops.
 	zigoR := zigoLib.Call4(__zigo__.Fn_ghostty_formatter_format_buf, zig.Ptr(formatter), zig.Ptr(unsafe.Pointer(out)), uintptr(outLen), zig.Ptr(unsafe.Pointer(outWritten)))
@@ -348,7 +349,7 @@ func FormatterFormatBuf(formatter unsafe.Pointer, out *uint8, outLen uint, outWr
 
 // FormatterFree calls the Zig function ghostty_formatter_free.
 func FormatterFree(formatter unsafe.Pointer) {
-	// Regular path: on amd64, it jumps through a register or memory.
+	// Regular path: on linux/amd64, it jumps through a register or memory.
 	zigoLib.Call1(__zigo__.Fn_ghostty_formatter_free, zig.Ptr(formatter))
 	runtime.KeepAlive(formatter)
 }
@@ -373,7 +374,7 @@ func FormatterSet(formatter unsafe.Pointer, option uint32, value unsafe.Pointer)
 
 // FormatterTerminalNew calls the Zig function ghostty_formatter_terminal_new.
 func FormatterTerminalNew(alloc unsafe.Pointer, result unsafe.Pointer, terminal unsafe.Pointer) int32 {
-	// Regular path: on amd64, it calls through a register or memory.
+	// Regular path: on linux/amd64, it calls through a register or memory.
 	zigoR := zigoLib.Call3(__zigo__.Fn_ghostty_formatter_terminal_new, zig.Ptr(alloc), zig.Ptr(result), zig.Ptr(terminal))
 	runtime.KeepAlive(alloc)
 	runtime.KeepAlive(result)
@@ -383,7 +384,7 @@ func FormatterTerminalNew(alloc unsafe.Pointer, result unsafe.Pointer, terminal 
 
 // Free calls the Zig function ghostty_free.
 func Free(alloc unsafe.Pointer, ptr *uint8, len_ uint) {
-	// Regular path: on amd64, it jumps through a register or memory.
+	// Regular path: on linux/amd64, it jumps through a register or memory.
 	zigoLib.Call3(__zigo__.Fn_ghostty_free, zig.Ptr(alloc), zig.Ptr(unsafe.Pointer(ptr)), uintptr(len_))
 	runtime.KeepAlive(alloc)
 	runtime.KeepAlive(ptr)
@@ -391,7 +392,7 @@ func Free(alloc unsafe.Pointer, ptr *uint8, len_ uint) {
 
 // GridRefCell calls the Zig function ghostty_grid_ref_cell.
 func GridRefCell(ref unsafe.Pointer, out *uint64) int32 {
-	// Regular path: on amd64, it calls
+	// Regular path: on linux/amd64, it calls
 	// terminal.PageList.Node.restore__func_910, which is unbounded: it calls
 	// through a register or memory.
 	zigoR := zigoLib.Call2(__zigo__.Fn_ghostty_grid_ref_cell, zig.Ptr(ref), zig.Ptr(unsafe.Pointer(out)))
@@ -402,7 +403,7 @@ func GridRefCell(ref unsafe.Pointer, out *uint64) int32 {
 
 // GridRefGraphemes calls the Zig function ghostty_grid_ref_graphemes.
 func GridRefGraphemes(ref unsafe.Pointer, buf *uint32, bufLen uint, outWritten *uint) int32 {
-	// Regular path: on amd64, it loops.
+	// Regular path: on linux/amd64, it loops.
 	zigoR := zigoLib.Call4(__zigo__.Fn_ghostty_grid_ref_graphemes, zig.Ptr(ref), zig.Ptr(unsafe.Pointer(buf)), uintptr(bufLen), zig.Ptr(unsafe.Pointer(outWritten)))
 	runtime.KeepAlive(ref)
 	runtime.KeepAlive(buf)
@@ -412,7 +413,7 @@ func GridRefGraphemes(ref unsafe.Pointer, buf *uint32, bufLen uint, outWritten *
 
 // GridRefHyperlinkUri calls the Zig function ghostty_grid_ref_hyperlink_uri.
 func GridRefHyperlinkUri(ref unsafe.Pointer, buf *uint8, bufLen uint, outWritten *uint) int32 {
-	// Regular path: on amd64, it loops.
+	// Regular path: on linux/amd64, it loops.
 	zigoR := zigoLib.Call4(__zigo__.Fn_ghostty_grid_ref_hyperlink_uri, zig.Ptr(ref), zig.Ptr(unsafe.Pointer(buf)), uintptr(bufLen), zig.Ptr(unsafe.Pointer(outWritten)))
 	runtime.KeepAlive(ref)
 	runtime.KeepAlive(buf)
@@ -422,7 +423,7 @@ func GridRefHyperlinkUri(ref unsafe.Pointer, buf *uint8, bufLen uint, outWritten
 
 // GridRefRow calls the Zig function ghostty_grid_ref_row.
 func GridRefRow(ref unsafe.Pointer, out *uint64) int32 {
-	// Regular path: on amd64, it calls
+	// Regular path: on linux/amd64, it calls
 	// terminal.PageList.Node.restore__func_910, which is unbounded: it calls
 	// through a register or memory.
 	zigoR := zigoLib.Call2(__zigo__.Fn_ghostty_grid_ref_row, zig.Ptr(ref), zig.Ptr(unsafe.Pointer(out)))
@@ -433,7 +434,7 @@ func GridRefRow(ref unsafe.Pointer, out *uint64) int32 {
 
 // GridRefStyle calls the Zig function ghostty_grid_ref_style.
 func GridRefStyle(ref unsafe.Pointer, out unsafe.Pointer) int32 {
-	// Regular path: on amd64, it calls
+	// Regular path: on linux/amd64, it calls
 	// terminal.PageList.Node.restore__func_910, which is unbounded: it calls
 	// through a register or memory.
 	zigoR := zigoLib.Call2(__zigo__.Fn_ghostty_grid_ref_style, zig.Ptr(ref), zig.Ptr(out))
@@ -444,7 +445,7 @@ func GridRefStyle(ref unsafe.Pointer, out unsafe.Pointer) int32 {
 
 // KeyEncoderEncode calls the Zig function ghostty_key_encoder_encode.
 func KeyEncoderEncode(encoder unsafe.Pointer, event unsafe.Pointer, out *uint8, outLen uint, outWritten *uint) int32 {
-	// Regular path: on amd64, it calls input.key_encode.encode, which is
+	// Regular path: on linux/amd64, it calls input.key_encode.encode, which is
 	// unbounded: it calls through a register or memory.
 	zigoR := zigoLib.Call5(__zigo__.Fn_ghostty_key_encoder_encode, zig.Ptr(encoder), zig.Ptr(event), zig.Ptr(unsafe.Pointer(out)), uintptr(outLen), zig.Ptr(unsafe.Pointer(outWritten)))
 	runtime.KeepAlive(encoder)
@@ -456,14 +457,14 @@ func KeyEncoderEncode(encoder unsafe.Pointer, event unsafe.Pointer, out *uint8, 
 
 // KeyEncoderFree calls the Zig function ghostty_key_encoder_free.
 func KeyEncoderFree(encoder unsafe.Pointer) {
-	// Regular path: on amd64, it jumps through a register or memory.
+	// Regular path: on linux/amd64, it jumps through a register or memory.
 	zigoLib.Call1(__zigo__.Fn_ghostty_key_encoder_free, zig.Ptr(encoder))
 	runtime.KeepAlive(encoder)
 }
 
 // KeyEncoderNew calls the Zig function ghostty_key_encoder_new.
 func KeyEncoderNew(alloc unsafe.Pointer, result unsafe.Pointer) int32 {
-	// Regular path: on amd64, it calls through a register or memory.
+	// Regular path: on linux/amd64, it calls through a register or memory.
 	zigoR := zigoLib.Call2(__zigo__.Fn_ghostty_key_encoder_new, zig.Ptr(alloc), zig.Ptr(result))
 	runtime.KeepAlive(alloc)
 	runtime.KeepAlive(result)
@@ -490,7 +491,7 @@ func KeyEncoderSetFromTerminal(encoder unsafe.Pointer, terminal unsafe.Pointer) 
 
 // KeyEventFree calls the Zig function ghostty_key_event_free.
 func KeyEventFree(event unsafe.Pointer) {
-	// Regular path: on amd64, it jumps through a register or memory.
+	// Regular path: on linux/amd64, it jumps through a register or memory.
 	zigoLib.Call1(__zigo__.Fn_ghostty_key_event_free, zig.Ptr(event))
 	runtime.KeepAlive(event)
 }
@@ -559,7 +560,7 @@ func KeyEventGetUtf8(event unsafe.Pointer) String {
 
 // KeyEventNew calls the Zig function ghostty_key_event_new.
 func KeyEventNew(alloc unsafe.Pointer, result unsafe.Pointer) int32 {
-	// Regular path: on amd64, it calls through a register or memory.
+	// Regular path: on linux/amd64, it calls through a register or memory.
 	zigoR := zigoLib.Call2(__zigo__.Fn_ghostty_key_event_new, zig.Ptr(alloc), zig.Ptr(result))
 	runtime.KeepAlive(alloc)
 	runtime.KeepAlive(result)
@@ -632,7 +633,7 @@ func KeyEventSetUtf8(event unsafe.Pointer, utf8 String) int32 {
 
 // KittyGraphicsAnimationTick calls the Zig function ghostty_kitty_graphics_animation_tick.
 func KittyGraphicsAnimationTick(graphics unsafe.Pointer, nowMs uint64, nextMs *uint64) int32 {
-	// Regular path: on amd64, it loops.
+	// Regular path: on linux/amd64, it loops.
 	zigoR := zigoLib.Call3(__zigo__.Fn_ghostty_kitty_graphics_animation_tick, zig.Ptr(graphics), uintptr(nowMs), zig.Ptr(unsafe.Pointer(nextMs)))
 	runtime.KeepAlive(graphics)
 	runtime.KeepAlive(nextMs)
@@ -650,7 +651,7 @@ func KittyGraphicsGet(graphics unsafe.Pointer, data uint32, out unsafe.Pointer) 
 
 // KittyGraphicsImage calls the Zig function ghostty_kitty_graphics_image.
 func KittyGraphicsImage(graphics unsafe.Pointer, imageId uint32) uintptr {
-	// Regular path: on amd64, it calls
+	// Regular path: on linux/amd64, it calls
 	// hash_map.Custom(u32,terminal.kitty.graphics_image.Image,hash_map.AutoContext(u32),80).getIndex__func_1034,
 	// which is unbounded: it loops.
 	zigoR := zigoLib.Call2(__zigo__.Fn_ghostty_kitty_graphics_image, zig.Ptr(graphics), uintptr(imageId))
@@ -669,7 +670,7 @@ func KittyGraphicsImageGet(image unsafe.Pointer, data uint32, out unsafe.Pointer
 
 // KittyGraphicsImageGetMulti calls the Zig function ghostty_kitty_graphics_image_get_multi.
 func KittyGraphicsImageGetMulti(image unsafe.Pointer, count uint, keys unsafe.Pointer, values unsafe.Pointer, outWritten *uint) int32 {
-	// Regular path: on amd64, it loops.
+	// Regular path: on linux/amd64, it loops.
 	zigoR := zigoLib.Call5(__zigo__.Fn_ghostty_kitty_graphics_image_get_multi, zig.Ptr(image), uintptr(count), zig.Ptr(keys), zig.Ptr(values), zig.Ptr(unsafe.Pointer(outWritten)))
 	runtime.KeepAlive(image)
 	runtime.KeepAlive(keys)
@@ -689,7 +690,7 @@ func KittyGraphicsPlacementGet(iter unsafe.Pointer, data uint32, out unsafe.Poin
 
 // KittyGraphicsPlacementGetMulti calls the Zig function ghostty_kitty_graphics_placement_get_multi.
 func KittyGraphicsPlacementGetMulti(iter unsafe.Pointer, count uint, keys unsafe.Pointer, values unsafe.Pointer, outWritten *uint) int32 {
-	// Regular path: on amd64, it loops.
+	// Regular path: on linux/amd64, it loops.
 	zigoR := zigoLib.Call5(__zigo__.Fn_ghostty_kitty_graphics_placement_get_multi, zig.Ptr(iter), uintptr(count), zig.Ptr(keys), zig.Ptr(values), zig.Ptr(unsafe.Pointer(outWritten)))
 	runtime.KeepAlive(iter)
 	runtime.KeepAlive(keys)
@@ -700,8 +701,18 @@ func KittyGraphicsPlacementGetMulti(iter unsafe.Pointer, count uint, keys unsafe
 
 // KittyGraphicsPlacementGridSize calls the Zig function ghostty_kitty_graphics_placement_grid_size.
 func KittyGraphicsPlacementGridSize(iter unsafe.Pointer, image unsafe.Pointer, terminal unsafe.Pointer, outCols *uint32, outRows *uint32) int32 {
-	// Fast path: zigo proved it bounded.
-	zigoR := zigoLib.Fast5(__zigo__.Fn_ghostty_kitty_graphics_placement_grid_size, zig.Ptr(iter), zig.Ptr(image), zig.Ptr(terminal), zig.Ptr(unsafe.Pointer(outCols)), zig.Ptr(unsafe.Pointer(outRows)))
+	// Fast path where zigo proved it bounded, and regular path elsewhere: on
+	// darwin/amd64, it repeats a string instruction, a loop.
+	if __zigo__.Fast_ghostty_kitty_graphics_placement_grid_size {
+		zigoR := zigoLib.Fast5(__zigo__.Fn_ghostty_kitty_graphics_placement_grid_size, zig.Ptr(iter), zig.Ptr(image), zig.Ptr(terminal), zig.Ptr(unsafe.Pointer(outCols)), zig.Ptr(unsafe.Pointer(outRows)))
+		runtime.KeepAlive(iter)
+		runtime.KeepAlive(image)
+		runtime.KeepAlive(terminal)
+		runtime.KeepAlive(outCols)
+		runtime.KeepAlive(outRows)
+		return int32(zigoR)
+	}
+	zigoR := zigoLib.Call5(__zigo__.Fn_ghostty_kitty_graphics_placement_grid_size, zig.Ptr(iter), zig.Ptr(image), zig.Ptr(terminal), zig.Ptr(unsafe.Pointer(outCols)), zig.Ptr(unsafe.Pointer(outRows)))
 	runtime.KeepAlive(iter)
 	runtime.KeepAlive(image)
 	runtime.KeepAlive(terminal)
@@ -712,14 +723,14 @@ func KittyGraphicsPlacementGridSize(iter unsafe.Pointer, image unsafe.Pointer, t
 
 // KittyGraphicsPlacementIteratorFree calls the Zig function ghostty_kitty_graphics_placement_iterator_free.
 func KittyGraphicsPlacementIteratorFree(iter unsafe.Pointer) {
-	// Regular path: on amd64, it jumps through a register or memory.
+	// Regular path: on linux/amd64, it jumps through a register or memory.
 	zigoLib.Call1(__zigo__.Fn_ghostty_kitty_graphics_placement_iterator_free, zig.Ptr(iter))
 	runtime.KeepAlive(iter)
 }
 
 // KittyGraphicsPlacementIteratorNew calls the Zig function ghostty_kitty_graphics_placement_iterator_new.
 func KittyGraphicsPlacementIteratorNew(alloc unsafe.Pointer, out unsafe.Pointer) int32 {
-	// Regular path: on amd64, it calls through a register or memory.
+	// Regular path: on linux/amd64, it calls through a register or memory.
 	zigoR := zigoLib.Call2(__zigo__.Fn_ghostty_kitty_graphics_placement_iterator_new, zig.Ptr(alloc), zig.Ptr(out))
 	runtime.KeepAlive(alloc)
 	runtime.KeepAlive(out)
@@ -737,7 +748,7 @@ func KittyGraphicsPlacementIteratorSet(iter unsafe.Pointer, option uint32, value
 
 // KittyGraphicsPlacementNext calls the Zig function ghostty_kitty_graphics_placement_next.
 func KittyGraphicsPlacementNext(iter unsafe.Pointer) bool {
-	// Regular path: on amd64, it loops.
+	// Regular path: on linux/amd64, it loops.
 	zigoR := zigoLib.Call1(__zigo__.Fn_ghostty_kitty_graphics_placement_next, zig.Ptr(iter))
 	runtime.KeepAlive(iter)
 	return uint8(zigoR) != 0
@@ -745,8 +756,18 @@ func KittyGraphicsPlacementNext(iter unsafe.Pointer) bool {
 
 // KittyGraphicsPlacementPixelSize calls the Zig function ghostty_kitty_graphics_placement_pixel_size.
 func KittyGraphicsPlacementPixelSize(iter unsafe.Pointer, image unsafe.Pointer, terminal unsafe.Pointer, outWidth *uint32, outHeight *uint32) int32 {
-	// Fast path: zigo proved it bounded.
-	zigoR := zigoLib.Fast5(__zigo__.Fn_ghostty_kitty_graphics_placement_pixel_size, zig.Ptr(iter), zig.Ptr(image), zig.Ptr(terminal), zig.Ptr(unsafe.Pointer(outWidth)), zig.Ptr(unsafe.Pointer(outHeight)))
+	// Fast path where zigo proved it bounded, and regular path elsewhere: on
+	// darwin/amd64, it repeats a string instruction, a loop.
+	if __zigo__.Fast_ghostty_kitty_graphics_placement_pixel_size {
+		zigoR := zigoLib.Fast5(__zigo__.Fn_ghostty_kitty_graphics_placement_pixel_size, zig.Ptr(iter), zig.Ptr(image), zig.Ptr(terminal), zig.Ptr(unsafe.Pointer(outWidth)), zig.Ptr(unsafe.Pointer(outHeight)))
+		runtime.KeepAlive(iter)
+		runtime.KeepAlive(image)
+		runtime.KeepAlive(terminal)
+		runtime.KeepAlive(outWidth)
+		runtime.KeepAlive(outHeight)
+		return int32(zigoR)
+	}
+	zigoR := zigoLib.Call5(__zigo__.Fn_ghostty_kitty_graphics_placement_pixel_size, zig.Ptr(iter), zig.Ptr(image), zig.Ptr(terminal), zig.Ptr(unsafe.Pointer(outWidth)), zig.Ptr(unsafe.Pointer(outHeight)))
 	runtime.KeepAlive(iter)
 	runtime.KeepAlive(image)
 	runtime.KeepAlive(terminal)
@@ -757,7 +778,7 @@ func KittyGraphicsPlacementPixelSize(iter unsafe.Pointer, image unsafe.Pointer, 
 
 // KittyGraphicsPlacementRect calls the Zig function ghostty_kitty_graphics_placement_rect.
 func KittyGraphicsPlacementRect(iter unsafe.Pointer, image unsafe.Pointer, terminal unsafe.Pointer, out unsafe.Pointer) int32 {
-	// Regular path: on amd64, it calls
+	// Regular path: on linux/amd64, it calls
 	// terminal.kitty.graphics_storage.ImageStorage.Placement.rect, which is
 	// unbounded: it calls terminal.PageList.Pin.downOverflow, which is
 	// unbounded: it loops.
@@ -771,7 +792,7 @@ func KittyGraphicsPlacementRect(iter unsafe.Pointer, image unsafe.Pointer, termi
 
 // KittyGraphicsPlacementRenderInfo calls the Zig function ghostty_kitty_graphics_placement_render_info.
 func KittyGraphicsPlacementRenderInfo(iter unsafe.Pointer, image unsafe.Pointer, terminal unsafe.Pointer, out unsafe.Pointer) int32 {
-	// Regular path: on amd64, it calls
+	// Regular path: on linux/amd64, it calls
 	// terminal.c.kitty_graphics.computeViewportPos, which is unbounded: its
 	// jump table at 0xf319c may leave the function.
 	zigoR := zigoLib.Call4(__zigo__.Fn_ghostty_kitty_graphics_placement_render_info, zig.Ptr(iter), zig.Ptr(image), zig.Ptr(terminal), zig.Ptr(out))
@@ -797,7 +818,7 @@ func KittyGraphicsPlacementSourceRect(iter unsafe.Pointer, image unsafe.Pointer,
 
 // KittyGraphicsPlacementViewportPos calls the Zig function ghostty_kitty_graphics_placement_viewport_pos.
 func KittyGraphicsPlacementViewportPos(iter unsafe.Pointer, image unsafe.Pointer, terminal unsafe.Pointer, outCol *int32, outRow *int32) int32 {
-	// Regular path: on amd64, it calls
+	// Regular path: on linux/amd64, it calls
 	// terminal.c.kitty_graphics.computeViewportPos, which is unbounded: its
 	// jump table at 0xf319c may leave the function.
 	zigoR := zigoLib.Call5(__zigo__.Fn_ghostty_kitty_graphics_placement_viewport_pos, zig.Ptr(iter), zig.Ptr(image), zig.Ptr(terminal), zig.Ptr(unsafe.Pointer(outCol)), zig.Ptr(unsafe.Pointer(outRow)))
@@ -811,8 +832,8 @@ func KittyGraphicsPlacementViewportPos(iter unsafe.Pointer, image unsafe.Pointer
 
 // ModeReportEncode calls the Zig function ghostty_mode_report_encode.
 func ModeReportEncode(tag uint16, state uint32, out *uint8, outLen uint, outWritten *uint) int32 {
-	// Regular path: on amd64, it calls terminal.modes.Report.encode, which is
-	// unbounded: it loops.
+	// Regular path: on linux/amd64, it calls terminal.modes.Report.encode,
+	// which is unbounded: it loops.
 	zigoR := zigoLib.Call5(__zigo__.Fn_ghostty_mode_report_encode, uintptr(tag), uintptr(state), zig.Ptr(unsafe.Pointer(out)), uintptr(outLen), zig.Ptr(unsafe.Pointer(outWritten)))
 	runtime.KeepAlive(out)
 	runtime.KeepAlive(outWritten)
@@ -821,8 +842,8 @@ func ModeReportEncode(tag uint16, state uint32, out *uint8, outLen uint, outWrit
 
 // MouseEncoderEncode calls the Zig function ghostty_mouse_encoder_encode.
 func MouseEncoderEncode(encoder unsafe.Pointer, event unsafe.Pointer, out *uint8, outLen uint, outWritten *uint) int32 {
-	// Regular path: on amd64, it calls input.mouse_encode.encode, which is
-	// unbounded: it calls through a register or memory.
+	// Regular path: on linux/amd64, it calls input.mouse_encode.encode, which
+	// is unbounded: it calls through a register or memory.
 	zigoR := zigoLib.Call5(__zigo__.Fn_ghostty_mouse_encoder_encode, zig.Ptr(encoder), zig.Ptr(event), zig.Ptr(unsafe.Pointer(out)), uintptr(outLen), zig.Ptr(unsafe.Pointer(outWritten)))
 	runtime.KeepAlive(encoder)
 	runtime.KeepAlive(event)
@@ -833,14 +854,14 @@ func MouseEncoderEncode(encoder unsafe.Pointer, event unsafe.Pointer, out *uint8
 
 // MouseEncoderFree calls the Zig function ghostty_mouse_encoder_free.
 func MouseEncoderFree(encoder unsafe.Pointer) {
-	// Regular path: on amd64, it jumps through a register or memory.
+	// Regular path: on linux/amd64, it jumps through a register or memory.
 	zigoLib.Call1(__zigo__.Fn_ghostty_mouse_encoder_free, zig.Ptr(encoder))
 	runtime.KeepAlive(encoder)
 }
 
 // MouseEncoderNew calls the Zig function ghostty_mouse_encoder_new.
 func MouseEncoderNew(alloc unsafe.Pointer, result unsafe.Pointer) int32 {
-	// Regular path: on amd64, it calls through a register or memory.
+	// Regular path: on linux/amd64, it calls through a register or memory.
 	zigoR := zigoLib.Call2(__zigo__.Fn_ghostty_mouse_encoder_new, zig.Ptr(alloc), zig.Ptr(result))
 	runtime.KeepAlive(alloc)
 	runtime.KeepAlive(result)
@@ -857,7 +878,7 @@ func MouseEncoderReset(encoder unsafe.Pointer) int32 {
 
 // MouseEncoderSet calls the Zig function ghostty_mouse_encoder_set.
 func MouseEncoderSet(encoder unsafe.Pointer, option uint32, value unsafe.Pointer) int32 {
-	// Regular path: on amd64, it calls through a register or memory.
+	// Regular path: on linux/amd64, it calls through a register or memory.
 	zigoR := zigoLib.Call3(__zigo__.Fn_ghostty_mouse_encoder_set, zig.Ptr(encoder), uintptr(option), zig.Ptr(value))
 	runtime.KeepAlive(encoder)
 	runtime.KeepAlive(value)
@@ -883,7 +904,7 @@ func MouseEventClearButton(event unsafe.Pointer) int32 {
 
 // MouseEventFree calls the Zig function ghostty_mouse_event_free.
 func MouseEventFree(event unsafe.Pointer) {
-	// Regular path: on amd64, it jumps through a register or memory.
+	// Regular path: on linux/amd64, it jumps through a register or memory.
 	zigoLib.Call1(__zigo__.Fn_ghostty_mouse_event_free, zig.Ptr(event))
 	runtime.KeepAlive(event)
 }
@@ -929,7 +950,7 @@ func MouseEventGetPosition(event unsafe.Pointer) Pos {
 
 // MouseEventNew calls the Zig function ghostty_mouse_event_new.
 func MouseEventNew(alloc unsafe.Pointer, result unsafe.Pointer) int32 {
-	// Regular path: on amd64, it calls through a register or memory.
+	// Regular path: on linux/amd64, it calls through a register or memory.
 	zigoR := zigoLib.Call2(__zigo__.Fn_ghostty_mouse_event_new, zig.Ptr(alloc), zig.Ptr(result))
 	runtime.KeepAlive(alloc)
 	runtime.KeepAlive(result)
@@ -995,7 +1016,7 @@ func OscCommandType(command unsafe.Pointer) uint32 {
 
 // OscEnd calls the Zig function ghostty_osc_end.
 func OscEnd(parser unsafe.Pointer, terminator uint8) uintptr {
-	// Regular path: on amd64, it calls terminal.osc.Parser.end, which is
+	// Regular path: on linux/amd64, it calls terminal.osc.Parser.end, which is
 	// unbounded: it calls through a register or memory.
 	zigoR := zigoLib.Call2(__zigo__.Fn_ghostty_osc_end, zig.Ptr(parser), uintptr(terminator))
 	runtime.KeepAlive(parser)
@@ -1004,14 +1025,14 @@ func OscEnd(parser unsafe.Pointer, terminator uint8) uintptr {
 
 // OscFree calls the Zig function ghostty_osc_free.
 func OscFree(parser unsafe.Pointer) {
-	// Regular path: on amd64, it calls through a register or memory.
+	// Regular path: on linux/amd64, it calls through a register or memory.
 	zigoLib.Call1(__zigo__.Fn_ghostty_osc_free, zig.Ptr(parser))
 	runtime.KeepAlive(parser)
 }
 
 // OscNew calls the Zig function ghostty_osc_new.
 func OscNew(alloc unsafe.Pointer, result unsafe.Pointer) int32 {
-	// Regular path: on amd64, it calls through a register or memory.
+	// Regular path: on linux/amd64, it calls through a register or memory.
 	zigoR := zigoLib.Call2(__zigo__.Fn_ghostty_osc_new, zig.Ptr(alloc), zig.Ptr(result))
 	runtime.KeepAlive(alloc)
 	runtime.KeepAlive(result)
@@ -1020,15 +1041,15 @@ func OscNew(alloc unsafe.Pointer, result unsafe.Pointer) int32 {
 
 // OscNext calls the Zig function ghostty_osc_next.
 func OscNext(parser unsafe.Pointer, byte_ uint8) {
-	// Regular path: on amd64, it calls terminal.osc.Parser.next, which is
-	// unbounded: it calls through a register or memory.
+	// Regular path: on linux/amd64, it calls terminal.osc.Parser.next, which
+	// is unbounded: it calls through a register or memory.
 	zigoLib.Call2(__zigo__.Fn_ghostty_osc_next, zig.Ptr(parser), uintptr(byte_))
 	runtime.KeepAlive(parser)
 }
 
 // OscReset calls the Zig function ghostty_osc_reset.
 func OscReset(parser unsafe.Pointer) {
-	// Regular path: on amd64, it calls through a register or memory.
+	// Regular path: on linux/amd64, it calls through a register or memory.
 	zigoLib.Call1(__zigo__.Fn_ghostty_osc_reset, zig.Ptr(parser))
 	runtime.KeepAlive(parser)
 }
@@ -1044,8 +1065,8 @@ func OscSet(parser unsafe.Pointer, option uint32, value unsafe.Pointer) int32 {
 
 // PasteEncode calls the Zig function ghostty_paste_encode.
 func PasteEncode(data *uint8, dataLen uint, bracketed bool, out *uint8, outLen uint, outWritten *uint) int32 {
-	// Regular path: on amd64, it calls compiler_rt.memcpy.memcpyFast, which is
-	// unbounded: it loops.
+	// Regular path: on linux/amd64, it calls compiler_rt.memcpy.memcpyFast,
+	// which is unbounded: it loops.
 	zigoR := zigoLib.Call6(__zigo__.Fn_ghostty_paste_encode, zig.Ptr(unsafe.Pointer(data)), uintptr(dataLen), zig.Bool(bracketed), zig.Ptr(unsafe.Pointer(out)), uintptr(outLen), zig.Ptr(unsafe.Pointer(outWritten)))
 	runtime.KeepAlive(data)
 	runtime.KeepAlive(out)
@@ -1055,7 +1076,7 @@ func PasteEncode(data *uint8, dataLen uint, bracketed bool, out *uint8, outLen u
 
 // PasteIsSafe calls the Zig function ghostty_paste_is_safe.
 func PasteIsSafe(data *uint8, len_ uint) bool {
-	// Regular path: on amd64, it loops.
+	// Regular path: on linux/amd64, it loops.
 	zigoR := zigoLib.Call2(__zigo__.Fn_ghostty_paste_is_safe, zig.Ptr(unsafe.Pointer(data)), uintptr(len_))
 	runtime.KeepAlive(data)
 	return uint8(zigoR) != 0
@@ -1063,7 +1084,7 @@ func PasteIsSafe(data *uint8, len_ uint) bool {
 
 // RenderStateBeginUpdate calls the Zig function ghostty_render_state_begin_update.
 func RenderStateBeginUpdate(state unsafe.Pointer, terminal unsafe.Pointer) int32 {
-	// Regular path: on amd64, it calls
+	// Regular path: on linux/amd64, it calls
 	// terminal.render.RenderState.beginUpdate, which is unbounded: its jump
 	// table at 0x1da67a may leave the function.
 	zigoR := zigoLib.Call2(__zigo__.Fn_ghostty_render_state_begin_update, zig.Ptr(state), zig.Ptr(terminal))
@@ -1074,7 +1095,7 @@ func RenderStateBeginUpdate(state unsafe.Pointer, terminal unsafe.Pointer) int32
 
 // RenderStateClean calls the Zig function ghostty_render_state_clean.
 func RenderStateClean(state unsafe.Pointer) int32 {
-	// Regular path: on amd64, it calls compiler_rt.fastMemset, which is
+	// Regular path: on linux/amd64, it calls compiler_rt.fastMemset, which is
 	// unbounded: it loops.
 	zigoR := zigoLib.Call1(__zigo__.Fn_ghostty_render_state_clean, zig.Ptr(state))
 	runtime.KeepAlive(state)
@@ -1083,8 +1104,8 @@ func RenderStateClean(state unsafe.Pointer) int32 {
 
 // RenderStateEndUpdate calls the Zig function ghostty_render_state_end_update.
 func RenderStateEndUpdate(state unsafe.Pointer) int32 {
-	// Regular path: on amd64, it calls terminal.render.RenderState.endUpdate,
-	// which is unbounded: it loops.
+	// Regular path: on linux/amd64, it calls
+	// terminal.render.RenderState.endUpdate, which is unbounded: it loops.
 	zigoR := zigoLib.Call1(__zigo__.Fn_ghostty_render_state_end_update, zig.Ptr(state))
 	runtime.KeepAlive(state)
 	return int32(zigoR)
@@ -1092,15 +1113,15 @@ func RenderStateEndUpdate(state unsafe.Pointer) int32 {
 
 // RenderStateFree calls the Zig function ghostty_render_state_free.
 func RenderStateFree(state unsafe.Pointer) {
-	// Regular path: on amd64, it calls through a register or memory.
+	// Regular path: on linux/amd64, it calls through a register or memory.
 	zigoLib.Call1(__zigo__.Fn_ghostty_render_state_free, zig.Ptr(state))
 	runtime.KeepAlive(state)
 }
 
 // RenderStateGet calls the Zig function ghostty_render_state_get.
 func RenderStateGet(state unsafe.Pointer, data uint32, out unsafe.Pointer) int32 {
-	// Regular path: on amd64, it calls terminal.c.render.getTyped__func_3598,
-	// which is unbounded: it loops.
+	// Regular path: on linux/amd64, it calls
+	// terminal.c.render.getTyped__func_3598, which is unbounded: it loops.
 	zigoR := zigoLib.Call3(__zigo__.Fn_ghostty_render_state_get, zig.Ptr(state), uintptr(data), zig.Ptr(out))
 	runtime.KeepAlive(state)
 	runtime.KeepAlive(out)
@@ -1109,7 +1130,7 @@ func RenderStateGet(state unsafe.Pointer, data uint32, out unsafe.Pointer) int32
 
 // RenderStateGetMulti calls the Zig function ghostty_render_state_get_multi.
 func RenderStateGetMulti(state unsafe.Pointer, count uint, keys unsafe.Pointer, values unsafe.Pointer, outWritten *uint) int32 {
-	// Regular path: on amd64, it loops.
+	// Regular path: on linux/amd64, it loops.
 	zigoR := zigoLib.Call5(__zigo__.Fn_ghostty_render_state_get_multi, zig.Ptr(state), uintptr(count), zig.Ptr(keys), zig.Ptr(values), zig.Ptr(unsafe.Pointer(outWritten)))
 	runtime.KeepAlive(state)
 	runtime.KeepAlive(keys)
@@ -1129,7 +1150,7 @@ func RenderStateImageGet(iterator unsafe.Pointer, data uint32, out unsafe.Pointe
 
 // RenderStateImageGetMulti calls the Zig function ghostty_render_state_image_get_multi.
 func RenderStateImageGetMulti(iterator unsafe.Pointer, count uint, keys unsafe.Pointer, values unsafe.Pointer, outWritten *uint) int32 {
-	// Regular path: on amd64, it loops.
+	// Regular path: on linux/amd64, it loops.
 	zigoR := zigoLib.Call5(__zigo__.Fn_ghostty_render_state_image_get_multi, zig.Ptr(iterator), uintptr(count), zig.Ptr(keys), zig.Ptr(values), zig.Ptr(unsafe.Pointer(outWritten)))
 	runtime.KeepAlive(iterator)
 	runtime.KeepAlive(keys)
@@ -1140,14 +1161,14 @@ func RenderStateImageGetMulti(iterator unsafe.Pointer, count uint, keys unsafe.P
 
 // RenderStateImageIteratorFree calls the Zig function ghostty_render_state_image_iterator_free.
 func RenderStateImageIteratorFree(iterator unsafe.Pointer) {
-	// Regular path: on amd64, it jumps through a register or memory.
+	// Regular path: on linux/amd64, it jumps through a register or memory.
 	zigoLib.Call1(__zigo__.Fn_ghostty_render_state_image_iterator_free, zig.Ptr(iterator))
 	runtime.KeepAlive(iterator)
 }
 
 // RenderStateImageIteratorNew calls the Zig function ghostty_render_state_image_iterator_new.
 func RenderStateImageIteratorNew(alloc unsafe.Pointer, result unsafe.Pointer) int32 {
-	// Regular path: on amd64, it calls through a register or memory.
+	// Regular path: on linux/amd64, it calls through a register or memory.
 	zigoR := zigoLib.Call2(__zigo__.Fn_ghostty_render_state_image_iterator_new, zig.Ptr(alloc), zig.Ptr(result))
 	runtime.KeepAlive(alloc)
 	runtime.KeepAlive(result)
@@ -1156,7 +1177,7 @@ func RenderStateImageIteratorNew(alloc unsafe.Pointer, result unsafe.Pointer) in
 
 // RenderStateImageIteratorNext calls the Zig function ghostty_render_state_image_iterator_next.
 func RenderStateImageIteratorNext(iterator unsafe.Pointer) bool {
-	// Regular path: on amd64, it loops.
+	// Regular path: on linux/amd64, it loops.
 	zigoR := zigoLib.Call1(__zigo__.Fn_ghostty_render_state_image_iterator_next, zig.Ptr(iterator))
 	runtime.KeepAlive(iterator)
 	return uint8(zigoR) != 0
@@ -1164,7 +1185,7 @@ func RenderStateImageIteratorNext(iterator unsafe.Pointer) bool {
 
 // RenderStateNew calls the Zig function ghostty_render_state_new.
 func RenderStateNew(alloc unsafe.Pointer, result unsafe.Pointer) int32 {
-	// Regular path: on amd64, it calls through a register or memory.
+	// Regular path: on linux/amd64, it calls through a register or memory.
 	zigoR := zigoLib.Call2(__zigo__.Fn_ghostty_render_state_new, zig.Ptr(alloc), zig.Ptr(result))
 	runtime.KeepAlive(alloc)
 	runtime.KeepAlive(result)
@@ -1173,14 +1194,14 @@ func RenderStateNew(alloc unsafe.Pointer, result unsafe.Pointer) int32 {
 
 // RenderStateRowCellsFree calls the Zig function ghostty_render_state_row_cells_free.
 func RenderStateRowCellsFree(cells unsafe.Pointer) {
-	// Regular path: on amd64, it jumps through a register or memory.
+	// Regular path: on linux/amd64, it jumps through a register or memory.
 	zigoLib.Call1(__zigo__.Fn_ghostty_render_state_row_cells_free, zig.Ptr(cells))
 	runtime.KeepAlive(cells)
 }
 
 // RenderStateRowCellsGet calls the Zig function ghostty_render_state_row_cells_get.
 func RenderStateRowCellsGet(cells unsafe.Pointer, data uint32, out unsafe.Pointer) int32 {
-	// Regular path: on amd64, it calls
+	// Regular path: on linux/amd64, it calls
 	// terminal.c.render.rowCellsGetTypedInner__func_3559, which is unbounded:
 	// it loops.
 	zigoR := zigoLib.Call3(__zigo__.Fn_ghostty_render_state_row_cells_get, zig.Ptr(cells), uintptr(data), zig.Ptr(out))
@@ -1191,7 +1212,7 @@ func RenderStateRowCellsGet(cells unsafe.Pointer, data uint32, out unsafe.Pointe
 
 // RenderStateRowCellsGetMulti calls the Zig function ghostty_render_state_row_cells_get_multi.
 func RenderStateRowCellsGetMulti(cells unsafe.Pointer, count uint, keys unsafe.Pointer, values unsafe.Pointer, outWritten *uint) int32 {
-	// Regular path: on amd64, it loops.
+	// Regular path: on linux/amd64, it loops.
 	zigoR := zigoLib.Call5(__zigo__.Fn_ghostty_render_state_row_cells_get_multi, zig.Ptr(cells), uintptr(count), zig.Ptr(keys), zig.Ptr(values), zig.Ptr(unsafe.Pointer(outWritten)))
 	runtime.KeepAlive(cells)
 	runtime.KeepAlive(keys)
@@ -1202,7 +1223,7 @@ func RenderStateRowCellsGetMulti(cells unsafe.Pointer, count uint, keys unsafe.P
 
 // RenderStateRowCellsNew calls the Zig function ghostty_render_state_row_cells_new.
 func RenderStateRowCellsNew(alloc unsafe.Pointer, result unsafe.Pointer) int32 {
-	// Regular path: on amd64, it calls through a register or memory.
+	// Regular path: on linux/amd64, it calls through a register or memory.
 	zigoR := zigoLib.Call2(__zigo__.Fn_ghostty_render_state_row_cells_new, zig.Ptr(alloc), zig.Ptr(result))
 	runtime.KeepAlive(alloc)
 	runtime.KeepAlive(result)
@@ -1236,7 +1257,7 @@ func RenderStateRowGet(iterator unsafe.Pointer, data uint32, out unsafe.Pointer)
 
 // RenderStateRowGetMulti calls the Zig function ghostty_render_state_row_get_multi.
 func RenderStateRowGetMulti(iterator unsafe.Pointer, count uint, keys unsafe.Pointer, values unsafe.Pointer, outWritten *uint) int32 {
-	// Regular path: on amd64, it loops.
+	// Regular path: on linux/amd64, it loops.
 	zigoR := zigoLib.Call5(__zigo__.Fn_ghostty_render_state_row_get_multi, zig.Ptr(iterator), uintptr(count), zig.Ptr(keys), zig.Ptr(values), zig.Ptr(unsafe.Pointer(outWritten)))
 	runtime.KeepAlive(iterator)
 	runtime.KeepAlive(keys)
@@ -1247,14 +1268,14 @@ func RenderStateRowGetMulti(iterator unsafe.Pointer, count uint, keys unsafe.Poi
 
 // RenderStateRowIteratorFree calls the Zig function ghostty_render_state_row_iterator_free.
 func RenderStateRowIteratorFree(iterator unsafe.Pointer) {
-	// Regular path: on amd64, it jumps through a register or memory.
+	// Regular path: on linux/amd64, it jumps through a register or memory.
 	zigoLib.Call1(__zigo__.Fn_ghostty_render_state_row_iterator_free, zig.Ptr(iterator))
 	runtime.KeepAlive(iterator)
 }
 
 // RenderStateRowIteratorNew calls the Zig function ghostty_render_state_row_iterator_new.
 func RenderStateRowIteratorNew(alloc unsafe.Pointer, result unsafe.Pointer) int32 {
-	// Regular path: on amd64, it calls through a register or memory.
+	// Regular path: on linux/amd64, it calls through a register or memory.
 	zigoR := zigoLib.Call2(__zigo__.Fn_ghostty_render_state_row_iterator_new, zig.Ptr(alloc), zig.Ptr(result))
 	runtime.KeepAlive(alloc)
 	runtime.KeepAlive(result)
@@ -1271,7 +1292,7 @@ func RenderStateRowIteratorNext(iterator unsafe.Pointer) bool {
 
 // RenderStateRowIteratorNextDirty calls the Zig function ghostty_render_state_row_iterator_next_dirty.
 func RenderStateRowIteratorNextDirty(iterator unsafe.Pointer, outY *uint16) bool {
-	// Regular path: on amd64, it loops.
+	// Regular path: on linux/amd64, it loops.
 	zigoR := zigoLib.Call2(__zigo__.Fn_ghostty_render_state_row_iterator_next_dirty, zig.Ptr(iterator), zig.Ptr(unsafe.Pointer(outY)))
 	runtime.KeepAlive(iterator)
 	runtime.KeepAlive(outY)
@@ -1298,8 +1319,8 @@ func RenderStateSet(state unsafe.Pointer, option uint32, value unsafe.Pointer) i
 
 // RenderStateUpdate calls the Zig function ghostty_render_state_update.
 func RenderStateUpdate(state unsafe.Pointer, terminal unsafe.Pointer) int32 {
-	// Regular path: on amd64, it calls terminal.render.RenderState.endUpdate,
-	// which is unbounded: it loops.
+	// Regular path: on linux/amd64, it calls
+	// terminal.render.RenderState.endUpdate, which is unbounded: it loops.
 	zigoR := zigoLib.Call2(__zigo__.Fn_ghostty_render_state_update, zig.Ptr(state), zig.Ptr(terminal))
 	runtime.KeepAlive(state)
 	runtime.KeepAlive(terminal)
@@ -1316,7 +1337,7 @@ func RowGet(row uint64, data uint32, out unsafe.Pointer) int32 {
 
 // RowGetMulti calls the Zig function ghostty_row_get_multi.
 func RowGetMulti(row uint64, count uint, keys unsafe.Pointer, values unsafe.Pointer, outWritten *uint) int32 {
-	// Regular path: on amd64, it loops.
+	// Regular path: on linux/amd64, it loops.
 	zigoR := zigoLib.Call5(__zigo__.Fn_ghostty_row_get_multi, uintptr(row), uintptr(count), zig.Ptr(keys), zig.Ptr(values), zig.Ptr(unsafe.Pointer(outWritten)))
 	runtime.KeepAlive(keys)
 	runtime.KeepAlive(values)
@@ -1326,7 +1347,7 @@ func RowGetMulti(row uint64, count uint, keys unsafe.Pointer, values unsafe.Poin
 
 // SearchFeed calls the Zig function ghostty_search_feed.
 func SearchFeed(search unsafe.Pointer) int32 {
-	// Regular path: on amd64, it calls
+	// Regular path: on linux/amd64, it calls
 	// terminal.search.terminal.TerminalSearch.feed, which is unbounded: it
 	// loops.
 	zigoR := zigoLib.Call1(__zigo__.Fn_ghostty_search_feed, zig.Ptr(search))
@@ -1336,14 +1357,14 @@ func SearchFeed(search unsafe.Pointer) int32 {
 
 // SearchFree calls the Zig function ghostty_search_free.
 func SearchFree(search unsafe.Pointer) {
-	// Regular path: on amd64, it loops.
+	// Regular path: on linux/amd64, it loops.
 	zigoLib.Call1(__zigo__.Fn_ghostty_search_free, zig.Ptr(search))
 	runtime.KeepAlive(search)
 }
 
 // SearchGet calls the Zig function ghostty_search_get.
 func SearchGet(search unsafe.Pointer, data uint32, value unsafe.Pointer) int32 {
-	// Regular path: on amd64, it calls through a register or memory.
+	// Regular path: on linux/amd64, it calls through a register or memory.
 	zigoR := zigoLib.Call3(__zigo__.Fn_ghostty_search_get, zig.Ptr(search), uintptr(data), zig.Ptr(value))
 	runtime.KeepAlive(search)
 	runtime.KeepAlive(value)
@@ -1352,7 +1373,7 @@ func SearchGet(search unsafe.Pointer, data uint32, value unsafe.Pointer) int32 {
 
 // SearchGetMulti calls the Zig function ghostty_search_get_multi.
 func SearchGetMulti(search unsafe.Pointer, count uint, keys unsafe.Pointer, values unsafe.Pointer, outWritten *uint) int32 {
-	// Regular path: on amd64, it loops.
+	// Regular path: on linux/amd64, it loops.
 	zigoR := zigoLib.Call5(__zigo__.Fn_ghostty_search_get_multi, zig.Ptr(search), uintptr(count), zig.Ptr(keys), zig.Ptr(values), zig.Ptr(unsafe.Pointer(outWritten)))
 	runtime.KeepAlive(search)
 	runtime.KeepAlive(keys)
@@ -1363,7 +1384,7 @@ func SearchGetMulti(search unsafe.Pointer, count uint, keys unsafe.Pointer, valu
 
 // SearchNew calls the Zig function ghostty_search_new.
 func SearchNew(alloc unsafe.Pointer, outSearch unsafe.Pointer, terminal unsafe.Pointer) int32 {
-	// Regular path: on amd64, it calls through a register or memory.
+	// Regular path: on linux/amd64, it calls through a register or memory.
 	zigoR := zigoLib.Call3(__zigo__.Fn_ghostty_search_new, zig.Ptr(alloc), zig.Ptr(outSearch), zig.Ptr(terminal))
 	runtime.KeepAlive(alloc)
 	runtime.KeepAlive(outSearch)
@@ -1373,7 +1394,7 @@ func SearchNew(alloc unsafe.Pointer, outSearch unsafe.Pointer, terminal unsafe.P
 
 // SearchRun calls the Zig function ghostty_search_run.
 func SearchRun(search unsafe.Pointer) int32 {
-	// Regular path: on amd64, it loops.
+	// Regular path: on linux/amd64, it loops.
 	zigoR := zigoLib.Call1(__zigo__.Fn_ghostty_search_run, zig.Ptr(search))
 	runtime.KeepAlive(search)
 	return int32(zigoR)
@@ -1381,8 +1402,8 @@ func SearchRun(search unsafe.Pointer) int32 {
 
 // SearchSelectNext calls the Zig function ghostty_search_select_next.
 func SearchSelectNext(search unsafe.Pointer) int32 {
-	// Regular path: on amd64, it calls terminal.c.search.selectMatch, which is
-	// unbounded: it loops.
+	// Regular path: on linux/amd64, it calls terminal.c.search.selectMatch,
+	// which is unbounded: it loops.
 	zigoR := zigoLib.Call1(__zigo__.Fn_ghostty_search_select_next, zig.Ptr(search))
 	runtime.KeepAlive(search)
 	return int32(zigoR)
@@ -1390,8 +1411,8 @@ func SearchSelectNext(search unsafe.Pointer) int32 {
 
 // SearchSelectPrev calls the Zig function ghostty_search_select_prev.
 func SearchSelectPrev(search unsafe.Pointer) int32 {
-	// Regular path: on amd64, it calls terminal.c.search.selectMatch, which is
-	// unbounded: it loops.
+	// Regular path: on linux/amd64, it calls terminal.c.search.selectMatch,
+	// which is unbounded: it loops.
 	zigoR := zigoLib.Call1(__zigo__.Fn_ghostty_search_select_prev, zig.Ptr(search))
 	runtime.KeepAlive(search)
 	return int32(zigoR)
@@ -1399,7 +1420,7 @@ func SearchSelectPrev(search unsafe.Pointer) int32 {
 
 // SearchSet calls the Zig function ghostty_search_set.
 func SearchSet(search unsafe.Pointer, option uint32, value unsafe.Pointer) int32 {
-	// Regular path: on amd64, it loops.
+	// Regular path: on linux/amd64, it loops.
 	zigoR := zigoLib.Call3(__zigo__.Fn_ghostty_search_set, zig.Ptr(search), uintptr(option), zig.Ptr(value))
 	runtime.KeepAlive(search)
 	runtime.KeepAlive(value)
@@ -1408,7 +1429,7 @@ func SearchSet(search unsafe.Pointer, option uint32, value unsafe.Pointer) int32
 
 // SearchTick calls the Zig function ghostty_search_tick.
 func SearchTick(search unsafe.Pointer, outStatus unsafe.Pointer) int32 {
-	// Regular path: on amd64, it calls
+	// Regular path: on linux/amd64, it calls
 	// terminal.search.terminal.TerminalSearch.tick, which is unbounded: it
 	// jumps through a register or memory.
 	zigoR := zigoLib.Call2(__zigo__.Fn_ghostty_search_tick, zig.Ptr(search), zig.Ptr(outStatus))
@@ -1419,8 +1440,8 @@ func SearchTick(search unsafe.Pointer, outStatus unsafe.Pointer) int32 {
 
 // SelectionGestureEvent calls the Zig function ghostty_selection_gesture_event.
 func SelectionGestureEvent(gesture unsafe.Pointer, terminal unsafe.Pointer, event unsafe.Pointer, outSelection unsafe.Pointer) int32 {
-	// Regular path: on amd64, it calls terminal.Screen.selectLine, which is
-	// unbounded: it loops.
+	// Regular path: on linux/amd64, it calls terminal.Screen.selectLine, which
+	// is unbounded: it loops.
 	zigoR := zigoLib.Call4(__zigo__.Fn_ghostty_selection_gesture_event, zig.Ptr(gesture), zig.Ptr(terminal), zig.Ptr(event), zig.Ptr(outSelection))
 	runtime.KeepAlive(gesture)
 	runtime.KeepAlive(terminal)
@@ -1431,14 +1452,14 @@ func SelectionGestureEvent(gesture unsafe.Pointer, terminal unsafe.Pointer, even
 
 // SelectionGestureEventFree calls the Zig function ghostty_selection_gesture_event_free.
 func SelectionGestureEventFree(event unsafe.Pointer) {
-	// Regular path: on amd64, it calls through a register or memory.
+	// Regular path: on linux/amd64, it calls through a register or memory.
 	zigoLib.Call1(__zigo__.Fn_ghostty_selection_gesture_event_free, zig.Ptr(event))
 	runtime.KeepAlive(event)
 }
 
 // SelectionGestureEventNew calls the Zig function ghostty_selection_gesture_event_new.
 func SelectionGestureEventNew(alloc unsafe.Pointer, outEvent unsafe.Pointer, eventType uint32) int32 {
-	// Regular path: on amd64, it calls through a register or memory.
+	// Regular path: on linux/amd64, it calls through a register or memory.
 	zigoR := zigoLib.Call3(__zigo__.Fn_ghostty_selection_gesture_event_new, zig.Ptr(alloc), zig.Ptr(outEvent), uintptr(eventType))
 	runtime.KeepAlive(alloc)
 	runtime.KeepAlive(outEvent)
@@ -1447,7 +1468,7 @@ func SelectionGestureEventNew(alloc unsafe.Pointer, outEvent unsafe.Pointer, eve
 
 // SelectionGestureEventSet calls the Zig function ghostty_selection_gesture_event_set.
 func SelectionGestureEventSet(event unsafe.Pointer, option uint32, value unsafe.Pointer) int32 {
-	// Regular path: on amd64, it calls through a register or memory.
+	// Regular path: on linux/amd64, it calls through a register or memory.
 	zigoR := zigoLib.Call3(__zigo__.Fn_ghostty_selection_gesture_event_set, zig.Ptr(event), uintptr(option), zig.Ptr(value))
 	runtime.KeepAlive(event)
 	runtime.KeepAlive(value)
@@ -1456,7 +1477,7 @@ func SelectionGestureEventSet(event unsafe.Pointer, option uint32, value unsafe.
 
 // SelectionGestureFree calls the Zig function ghostty_selection_gesture_free.
 func SelectionGestureFree(gesture unsafe.Pointer, terminal unsafe.Pointer) {
-	// Regular path: on amd64, it jumps through a register or memory.
+	// Regular path: on linux/amd64, it jumps through a register or memory.
 	zigoLib.Call2(__zigo__.Fn_ghostty_selection_gesture_free, zig.Ptr(gesture), zig.Ptr(terminal))
 	runtime.KeepAlive(gesture)
 	runtime.KeepAlive(terminal)
@@ -1474,7 +1495,7 @@ func SelectionGestureGet(gesture unsafe.Pointer, terminal unsafe.Pointer, data u
 
 // SelectionGestureGetMulti calls the Zig function ghostty_selection_gesture_get_multi.
 func SelectionGestureGetMulti(gesture unsafe.Pointer, terminal unsafe.Pointer, count uint, keys unsafe.Pointer, values unsafe.Pointer, outWritten *uint) int32 {
-	// Regular path: on amd64, it loops.
+	// Regular path: on linux/amd64, it loops.
 	zigoR := zigoLib.Call6(__zigo__.Fn_ghostty_selection_gesture_get_multi, zig.Ptr(gesture), zig.Ptr(terminal), uintptr(count), zig.Ptr(keys), zig.Ptr(values), zig.Ptr(unsafe.Pointer(outWritten)))
 	runtime.KeepAlive(gesture)
 	runtime.KeepAlive(terminal)
@@ -1486,7 +1507,7 @@ func SelectionGestureGetMulti(gesture unsafe.Pointer, terminal unsafe.Pointer, c
 
 // SelectionGestureNew calls the Zig function ghostty_selection_gesture_new.
 func SelectionGestureNew(alloc unsafe.Pointer, outGesture unsafe.Pointer) int32 {
-	// Regular path: on amd64, it calls through a register or memory.
+	// Regular path: on linux/amd64, it calls through a register or memory.
 	zigoR := zigoLib.Call2(__zigo__.Fn_ghostty_selection_gesture_new, zig.Ptr(alloc), zig.Ptr(outGesture))
 	runtime.KeepAlive(alloc)
 	runtime.KeepAlive(outGesture)
@@ -1495,8 +1516,8 @@ func SelectionGestureNew(alloc unsafe.Pointer, outGesture unsafe.Pointer) int32 
 
 // SelectionGestureReset calls the Zig function ghostty_selection_gesture_reset.
 func SelectionGestureReset(gesture unsafe.Pointer, terminal unsafe.Pointer) {
-	// Regular path: on amd64, it calls terminal.PageList.untrackPin, which is
-	// unbounded: it loops.
+	// Regular path: on linux/amd64, it calls terminal.PageList.untrackPin,
+	// which is unbounded: it loops.
 	zigoLib.Call2(__zigo__.Fn_ghostty_selection_gesture_reset, zig.Ptr(gesture), zig.Ptr(terminal))
 	runtime.KeepAlive(gesture)
 	runtime.KeepAlive(terminal)
@@ -1520,14 +1541,14 @@ func SgrAttributeValue(attr unsafe.Pointer) uintptr {
 
 // SgrFree calls the Zig function ghostty_sgr_free.
 func SgrFree(parser unsafe.Pointer) {
-	// Regular path: on amd64, it calls through a register or memory.
+	// Regular path: on linux/amd64, it calls through a register or memory.
 	zigoLib.Call1(__zigo__.Fn_ghostty_sgr_free, zig.Ptr(parser))
 	runtime.KeepAlive(parser)
 }
 
 // SgrNew calls the Zig function ghostty_sgr_new.
 func SgrNew(alloc unsafe.Pointer, result unsafe.Pointer) int32 {
-	// Regular path: on amd64, it calls through a register or memory.
+	// Regular path: on linux/amd64, it calls through a register or memory.
 	zigoR := zigoLib.Call2(__zigo__.Fn_ghostty_sgr_new, zig.Ptr(alloc), zig.Ptr(result))
 	runtime.KeepAlive(alloc)
 	runtime.KeepAlive(result)
@@ -1536,8 +1557,8 @@ func SgrNew(alloc unsafe.Pointer, result unsafe.Pointer) int32 {
 
 // SgrNext calls the Zig function ghostty_sgr_next.
 func SgrNext(parser unsafe.Pointer, result unsafe.Pointer) bool {
-	// Regular path: on amd64, it calls terminal.sgr.Parser.next, which is
-	// unbounded: it loops.
+	// Regular path: on linux/amd64, it calls terminal.sgr.Parser.next, which
+	// is unbounded: it loops.
 	zigoR := zigoLib.Call2(__zigo__.Fn_ghostty_sgr_next, zig.Ptr(parser), zig.Ptr(result))
 	runtime.KeepAlive(parser)
 	runtime.KeepAlive(result)
@@ -1553,7 +1574,7 @@ func SgrReset(parser unsafe.Pointer) {
 
 // SgrSetParams calls the Zig function ghostty_sgr_set_params.
 func SgrSetParams(parser unsafe.Pointer, params *uint16, seps *uint8, len_ uint) int32 {
-	// Regular path: on amd64, it calls through a register or memory.
+	// Regular path: on linux/amd64, it calls through a register or memory.
 	zigoR := zigoLib.Call4(__zigo__.Fn_ghostty_sgr_set_params, zig.Ptr(parser), zig.Ptr(unsafe.Pointer(params)), zig.Ptr(unsafe.Pointer(seps)), uintptr(len_))
 	runtime.KeepAlive(parser)
 	runtime.KeepAlive(params)
@@ -1595,8 +1616,8 @@ func SgrUnknownPartial(unknown UnknownC, ptr unsafe.Pointer) uint {
 
 // SizeReportEncode calls the Zig function ghostty_size_report_encode.
 func SizeReportEncode(style uint32, size unsafe.Pointer, out *uint8, outLen uint, outWritten *uint) int32 {
-	// Regular path: on amd64, it calls terminal.size_report.encode, which is
-	// unbounded: it loops.
+	// Regular path: on linux/amd64, it calls terminal.size_report.encode,
+	// which is unbounded: it loops.
 	zigoR := zigoLib.Call5(__zigo__.Fn_ghostty_size_report_encode, uintptr(style), zig.Ptr(size), zig.Ptr(unsafe.Pointer(out)), uintptr(outLen), zig.Ptr(unsafe.Pointer(outWritten)))
 	runtime.KeepAlive(size)
 	runtime.KeepAlive(out)
@@ -1606,7 +1627,7 @@ func SizeReportEncode(style uint32, size unsafe.Pointer, out *uint8, outLen uint
 
 // SizedInit calls the Zig function ghostty_sized_init.
 func SizedInit(ptr unsafe.Pointer, size uint) {
-	// Regular path: on amd64, it calls compiler_rt.fastMemset, which is
+	// Regular path: on linux/amd64, it calls compiler_rt.fastMemset, which is
 	// unbounded: it loops.
 	zigoLib.Call2(__zigo__.Fn_ghostty_sized_init, zig.Ptr(ptr), uintptr(size))
 	runtime.KeepAlive(ptr)
@@ -1614,7 +1635,7 @@ func SizedInit(ptr unsafe.Pointer, size uint) {
 
 // SnapshotDecoderDecode calls the Zig function ghostty_snapshot_decoder_decode.
 func SnapshotDecoderDecode(decoder unsafe.Pointer, out unsafe.Pointer) int32 {
-	// Regular path: on amd64, it loops.
+	// Regular path: on linux/amd64, it loops.
 	zigoR := zigoLib.Call2(__zigo__.Fn_ghostty_snapshot_decoder_decode, zig.Ptr(decoder), zig.Ptr(out))
 	runtime.KeepAlive(decoder)
 	runtime.KeepAlive(out)
@@ -1623,15 +1644,21 @@ func SnapshotDecoderDecode(decoder unsafe.Pointer, out unsafe.Pointer) int32 {
 
 // SnapshotDecoderFree calls the Zig function ghostty_snapshot_decoder_free.
 func SnapshotDecoderFree(decoder unsafe.Pointer) {
-	// Regular path: on amd64, it jumps through a register or memory.
+	// Regular path: on linux/amd64, it jumps through a register or memory.
 	zigoLib.Call1(__zigo__.Fn_ghostty_snapshot_decoder_free, zig.Ptr(decoder))
 	runtime.KeepAlive(decoder)
 }
 
 // SnapshotDecoderGet calls the Zig function ghostty_snapshot_decoder_get.
 func SnapshotDecoderGet(decoder unsafe.Pointer, data uint32, out unsafe.Pointer) int32 {
-	// Regular path: on amd64, its jump table at 0x18ff50 may leave the
-	// function.
+	// Fast path where zigo proved it bounded, and regular path elsewhere: on
+	// linux/amd64, its jump table at 0x18ff50 may leave the function.
+	if __zigo__.Fast_ghostty_snapshot_decoder_get {
+		zigoR := zigoLib.Fast3(__zigo__.Fn_ghostty_snapshot_decoder_get, zig.Ptr(decoder), uintptr(data), zig.Ptr(out))
+		runtime.KeepAlive(decoder)
+		runtime.KeepAlive(out)
+		return int32(zigoR)
+	}
 	zigoR := zigoLib.Call3(__zigo__.Fn_ghostty_snapshot_decoder_get, zig.Ptr(decoder), uintptr(data), zig.Ptr(out))
 	runtime.KeepAlive(decoder)
 	runtime.KeepAlive(out)
@@ -1640,7 +1667,7 @@ func SnapshotDecoderGet(decoder unsafe.Pointer, data uint32, out unsafe.Pointer)
 
 // SnapshotDecoderGetMulti calls the Zig function ghostty_snapshot_decoder_get_multi.
 func SnapshotDecoderGetMulti(decoder unsafe.Pointer, count uint, keys unsafe.Pointer, values unsafe.Pointer, outWritten *uint) int32 {
-	// Regular path: on amd64, it loops.
+	// Regular path: on linux/amd64, it loops.
 	zigoR := zigoLib.Call5(__zigo__.Fn_ghostty_snapshot_decoder_get_multi, zig.Ptr(decoder), uintptr(count), zig.Ptr(keys), zig.Ptr(values), zig.Ptr(unsafe.Pointer(outWritten)))
 	runtime.KeepAlive(decoder)
 	runtime.KeepAlive(keys)
@@ -1651,8 +1678,8 @@ func SnapshotDecoderGetMulti(decoder unsafe.Pointer, count uint, keys unsafe.Poi
 
 // SnapshotDecoderNew calls the Zig function ghostty_snapshot_decoder_new.
 func SnapshotDecoderNew(alloc unsafe.Pointer, out unsafe.Pointer, reader Reader) int32 {
-	// Regular path: on amd64, it calls terminal.c.snapshot.decoder_new, which
-	// is unbounded: it calls through a register or memory.
+	// Regular path: on linux/amd64, it calls terminal.c.snapshot.decoder_new,
+	// which is unbounded: it calls through a register or memory.
 	zigoArgs := &struct {
 		a0 unsafe.Pointer
 		a1 unsafe.Pointer
@@ -1670,7 +1697,7 @@ func SnapshotDecoderNew(alloc unsafe.Pointer, out unsafe.Pointer, reader Reader)
 
 // SnapshotDecoderNewBuf calls the Zig function ghostty_snapshot_decoder_new_buf.
 func SnapshotDecoderNewBuf(alloc unsafe.Pointer, out unsafe.Pointer, ptr *uint8, len_ uint) int32 {
-	// Regular path: on amd64, it calls through a register or memory.
+	// Regular path: on linux/amd64, it calls through a register or memory.
 	zigoR := zigoLib.Call4(__zigo__.Fn_ghostty_snapshot_decoder_new_buf, zig.Ptr(alloc), zig.Ptr(out), zig.Ptr(unsafe.Pointer(ptr)), uintptr(len_))
 	runtime.KeepAlive(alloc)
 	runtime.KeepAlive(out)
@@ -1680,7 +1707,7 @@ func SnapshotDecoderNewBuf(alloc unsafe.Pointer, out unsafe.Pointer, ptr *uint8,
 
 // SnapshotDecoderNext calls the Zig function ghostty_snapshot_decoder_next.
 func SnapshotDecoderNext(decoder unsafe.Pointer) int32 {
-	// Regular path: on amd64, it calls
+	// Regular path: on linux/amd64, it calls
 	// terminal.snapshot.snapshot.Decoder.next, which is unbounded: its jump
 	// table at 0xf595d may leave the function.
 	zigoR := zigoLib.Call1(__zigo__.Fn_ghostty_snapshot_decoder_next, zig.Ptr(decoder))
@@ -1690,7 +1717,7 @@ func SnapshotDecoderNext(decoder unsafe.Pointer) int32 {
 
 // SnapshotDecoderReady calls the Zig function ghostty_snapshot_decoder_ready.
 func SnapshotDecoderReady(decoder unsafe.Pointer, out unsafe.Pointer) int32 {
-	// Regular path: on amd64, it calls
+	// Regular path: on linux/amd64, it calls
 	// terminal.c.snapshot.decoderReadyTerminal, which is unbounded: it calls
 	// through a register or memory.
 	zigoR := zigoLib.Call2(__zigo__.Fn_ghostty_snapshot_decoder_ready, zig.Ptr(decoder), zig.Ptr(out))
@@ -1710,8 +1737,8 @@ func SnapshotDecoderSet(decoder unsafe.Pointer, option uint32, value unsafe.Poin
 
 // SnapshotEncode calls the Zig function ghostty_snapshot_encode.
 func SnapshotEncode(terminal unsafe.Pointer, writer Writer) int32 {
-	// Regular path: on amd64, it calls terminal.c.snapshot.encode, which is
-	// unbounded: it calls through a register or memory.
+	// Regular path: on linux/amd64, it calls terminal.c.snapshot.encode, which
+	// is unbounded: it calls through a register or memory.
 	zigoArgs := &struct {
 		a0 unsafe.Pointer
 		a1 Writer
@@ -1727,7 +1754,7 @@ func SnapshotEncode(terminal unsafe.Pointer, writer Writer) int32 {
 
 // SnapshotEncodeAlloc calls the Zig function ghostty_snapshot_encode_alloc.
 func SnapshotEncodeAlloc(terminal unsafe.Pointer, alloc unsafe.Pointer, outPtr unsafe.Pointer, outLen *uint) int32 {
-	// Regular path: on amd64, it calls through a register or memory.
+	// Regular path: on linux/amd64, it calls through a register or memory.
 	zigoR := zigoLib.Call4(__zigo__.Fn_ghostty_snapshot_encode_alloc, zig.Ptr(terminal), zig.Ptr(alloc), zig.Ptr(outPtr), zig.Ptr(unsafe.Pointer(outLen)))
 	runtime.KeepAlive(terminal)
 	runtime.KeepAlive(alloc)
@@ -1738,7 +1765,7 @@ func SnapshotEncodeAlloc(terminal unsafe.Pointer, alloc unsafe.Pointer, outPtr u
 
 // SnapshotEncodeBuf calls the Zig function ghostty_snapshot_encode_buf.
 func SnapshotEncodeBuf(terminal unsafe.Pointer, buf *uint8, bufLen uint, outWritten *uint) int32 {
-	// Regular path: on amd64, it calls through a register or memory.
+	// Regular path: on linux/amd64, it calls through a register or memory.
 	zigoR := zigoLib.Call4(__zigo__.Fn_ghostty_snapshot_encode_buf, zig.Ptr(terminal), zig.Ptr(unsafe.Pointer(buf)), uintptr(bufLen), zig.Ptr(unsafe.Pointer(outWritten)))
 	runtime.KeepAlive(terminal)
 	runtime.KeepAlive(buf)
@@ -1763,7 +1790,7 @@ func StyleIsDefault(s unsafe.Pointer) bool {
 
 // SysLogStderr calls the Zig function ghostty_sys_log_stderr.
 func SysLogStderr(arg0 unsafe.Pointer, level uint32, scopePtr *uint8, scopeLen uint, messagePtr *uint8, messageLen uint) {
-	// Regular path: on amd64, it makes a system call.
+	// Regular path: on linux/amd64, it makes a system call.
 	zigoLib.Call6(__zigo__.Fn_ghostty_sys_log_stderr, zig.Ptr(arg0), uintptr(level), zig.Ptr(unsafe.Pointer(scopePtr)), uintptr(scopeLen), zig.Ptr(unsafe.Pointer(messagePtr)), uintptr(messageLen))
 	runtime.KeepAlive(arg0)
 	runtime.KeepAlive(scopePtr)
@@ -1780,7 +1807,7 @@ func SysSet(option uint32, value unsafe.Pointer) int32 {
 
 // TerminalCompress calls the Zig function ghostty_terminal_compress.
 func TerminalCompress(terminal unsafe.Pointer, mode int32, outResult unsafe.Pointer) int32 {
-	// Regular path: on amd64, it loops.
+	// Regular path: on linux/amd64, it loops.
 	zigoR := zigoLib.Call3(__zigo__.Fn_ghostty_terminal_compress, zig.Ptr(terminal), uintptr(mode), zig.Ptr(outResult))
 	runtime.KeepAlive(terminal)
 	runtime.KeepAlive(outResult)
@@ -1798,7 +1825,7 @@ func TerminalCompressionActivity(terminal unsafe.Pointer, outActivity *uint64) i
 
 // TerminalContinuationAlloc calls the Zig function ghostty_terminal_continuation_alloc.
 func TerminalContinuationAlloc(terminal unsafe.Pointer, alloc unsafe.Pointer, outPtr unsafe.Pointer, outLen *uint) int32 {
-	// Regular path: on amd64, it calls
+	// Regular path: on linux/amd64, it calls
 	// terminal.c.terminal.continuationAllocIo, which is unbounded: it calls
 	// through a register or memory.
 	zigoR := zigoLib.Call4(__zigo__.Fn_ghostty_terminal_continuation_alloc, zig.Ptr(terminal), zig.Ptr(alloc), zig.Ptr(outPtr), zig.Ptr(unsafe.Pointer(outLen)))
@@ -1811,7 +1838,7 @@ func TerminalContinuationAlloc(terminal unsafe.Pointer, alloc unsafe.Pointer, ou
 
 // TerminalContinuationBuf calls the Zig function ghostty_terminal_continuation_buf.
 func TerminalContinuationBuf(terminal unsafe.Pointer, out *uint8, outLen uint, outWritten *uint) int32 {
-	// Regular path: on amd64, it calls
+	// Regular path: on linux/amd64, it calls
 	// terminal.stream.Stream(terminal.stream_terminal.Handler).writeContinuation,
 	// which is unbounded: it calls through a register or memory.
 	zigoR := zigoLib.Call4(__zigo__.Fn_ghostty_terminal_continuation_buf, zig.Ptr(terminal), zig.Ptr(unsafe.Pointer(out)), uintptr(outLen), zig.Ptr(unsafe.Pointer(outWritten)))
@@ -1823,8 +1850,9 @@ func TerminalContinuationBuf(terminal unsafe.Pointer, out *uint8, outLen uint, o
 
 // TerminalContinuationWrite calls the Zig function ghostty_terminal_continuation_write.
 func TerminalContinuationWrite(terminal unsafe.Pointer, writer Writer) int32 {
-	// Regular path: on amd64, it calls terminal.c.terminal.continuation_write,
-	// which is unbounded: it calls through a register or memory.
+	// Regular path: on linux/amd64, it calls
+	// terminal.c.terminal.continuation_write, which is unbounded: it calls
+	// through a register or memory.
 	zigoArgs := &struct {
 		a0 unsafe.Pointer
 		a1 Writer
@@ -1840,14 +1868,14 @@ func TerminalContinuationWrite(terminal unsafe.Pointer, writer Writer) int32 {
 
 // TerminalFree calls the Zig function ghostty_terminal_free.
 func TerminalFree(terminal unsafe.Pointer) {
-	// Regular path: on amd64, it calls through a register or memory.
+	// Regular path: on linux/amd64, it calls through a register or memory.
 	zigoLib.Call1(__zigo__.Fn_ghostty_terminal_free, zig.Ptr(terminal))
 	runtime.KeepAlive(terminal)
 }
 
 // TerminalGet calls the Zig function ghostty_terminal_get.
 func TerminalGet(terminal unsafe.Pointer, data uint32, out unsafe.Pointer) int32 {
-	// Regular path: on amd64, it calls
+	// Regular path: on linux/amd64, it calls
 	// terminal.c.terminal.getTyped__func_3342, which is unbounded: its jump
 	// table at 0x1c43b6 may leave the function.
 	zigoR := zigoLib.Call3(__zigo__.Fn_ghostty_terminal_get, zig.Ptr(terminal), uintptr(data), zig.Ptr(out))
@@ -1858,7 +1886,7 @@ func TerminalGet(terminal unsafe.Pointer, data uint32, out unsafe.Pointer) int32
 
 // TerminalGetMulti calls the Zig function ghostty_terminal_get_multi.
 func TerminalGetMulti(terminal unsafe.Pointer, count uint, keys unsafe.Pointer, values unsafe.Pointer, outWritten *uint) int32 {
-	// Regular path: on amd64, it loops.
+	// Regular path: on linux/amd64, it loops.
 	zigoR := zigoLib.Call5(__zigo__.Fn_ghostty_terminal_get_multi, zig.Ptr(terminal), uintptr(count), zig.Ptr(keys), zig.Ptr(values), zig.Ptr(unsafe.Pointer(outWritten)))
 	runtime.KeepAlive(terminal)
 	runtime.KeepAlive(keys)
@@ -1869,9 +1897,9 @@ func TerminalGetMulti(terminal unsafe.Pointer, count uint, keys unsafe.Pointer, 
 
 // TerminalGridRef calls the Zig function ghostty_terminal_grid_ref.
 func TerminalGridRef(terminal unsafe.Pointer, pt TerminalGridRefPt, outRef unsafe.Pointer) int32 {
-	// Regular path: on amd64, it calls terminal.c.terminal.grid_ref, which is
-	// unbounded: it calls terminal.PageList.Pin.downOverflow, which is
-	// unbounded: it loops.
+	// Regular path: on linux/amd64, it calls terminal.c.terminal.grid_ref,
+	// which is unbounded: it calls terminal.PageList.Pin.downOverflow, which
+	// is unbounded: it loops.
 	zigoArgs := &struct {
 		a0 unsafe.Pointer
 		a1 TerminalGridRefPt
@@ -1889,8 +1917,9 @@ func TerminalGridRef(terminal unsafe.Pointer, pt TerminalGridRefPt, outRef unsaf
 
 // TerminalGridRefTrack calls the Zig function ghostty_terminal_grid_ref_track.
 func TerminalGridRefTrack(terminal unsafe.Pointer, pt TerminalGridRefPt, outRef unsafe.Pointer) int32 {
-	// Regular path: on amd64, it calls terminal.c.terminal.grid_ref_track,
-	// which is unbounded: it calls through a register or memory.
+	// Regular path: on linux/amd64, it calls
+	// terminal.c.terminal.grid_ref_track, which is unbounded: it calls through
+	// a register or memory.
 	zigoArgs := &struct {
 		a0 unsafe.Pointer
 		a1 TerminalGridRefPt
@@ -1908,7 +1937,7 @@ func TerminalGridRefTrack(terminal unsafe.Pointer, pt TerminalGridRefPt, outRef 
 
 // TerminalNew calls the Zig function ghostty_terminal_new.
 func TerminalNew(alloc unsafe.Pointer, result unsafe.Pointer, cols uint16, rows uint16) int32 {
-	// Regular path: on amd64, it calls through a register or memory.
+	// Regular path: on linux/amd64, it calls through a register or memory.
 	zigoR := zigoLib.Call4(__zigo__.Fn_ghostty_terminal_new, zig.Ptr(alloc), zig.Ptr(result), uintptr(cols), uintptr(rows))
 	runtime.KeepAlive(alloc)
 	runtime.KeepAlive(result)
@@ -1917,7 +1946,7 @@ func TerminalNew(alloc unsafe.Pointer, result unsafe.Pointer, cols uint16, rows 
 
 // TerminalPaste calls the Zig function ghostty_terminal_paste.
 func TerminalPaste(terminal unsafe.Pointer, req unsafe.Pointer, outPasted *bool) int32 {
-	// Regular path: on amd64, it calls through a register or memory.
+	// Regular path: on linux/amd64, it calls through a register or memory.
 	zigoR := zigoLib.Call3(__zigo__.Fn_ghostty_terminal_paste, zig.Ptr(terminal), zig.Ptr(req), zig.Ptr(unsafe.Pointer(outPasted)))
 	runtime.KeepAlive(terminal)
 	runtime.KeepAlive(req)
@@ -1927,8 +1956,8 @@ func TerminalPaste(terminal unsafe.Pointer, req unsafe.Pointer, outPasted *bool)
 
 // TerminalPointFromGridRef calls the Zig function ghostty_terminal_point_from_grid_ref.
 func TerminalPointFromGridRef(terminal unsafe.Pointer, ref unsafe.Pointer, tag uint32, out unsafe.Pointer) int32 {
-	// Regular path: on amd64, it calls terminal.PageList.pointFromPin, which
-	// is unbounded: it loops.
+	// Regular path: on linux/amd64, it calls terminal.PageList.pointFromPin,
+	// which is unbounded: it loops.
 	zigoR := zigoLib.Call4(__zigo__.Fn_ghostty_terminal_point_from_grid_ref, zig.Ptr(terminal), zig.Ptr(ref), uintptr(tag), zig.Ptr(out))
 	runtime.KeepAlive(terminal)
 	runtime.KeepAlive(ref)
@@ -1938,14 +1967,14 @@ func TerminalPointFromGridRef(terminal unsafe.Pointer, ref unsafe.Pointer, tag u
 
 // TerminalReset calls the Zig function ghostty_terminal_reset.
 func TerminalReset(terminal unsafe.Pointer) {
-	// Regular path: on amd64, it jumps through a register or memory.
+	// Regular path: on linux/amd64, it jumps through a register or memory.
 	zigoLib.Call1(__zigo__.Fn_ghostty_terminal_reset, zig.Ptr(terminal))
 	runtime.KeepAlive(terminal)
 }
 
 // TerminalResize calls the Zig function ghostty_terminal_resize.
 func TerminalResize(terminal unsafe.Pointer, cols uint16, rows uint16, cellWidthPx uint32, cellHeightPx uint32) int32 {
-	// Regular path: on amd64, it calls through a register or memory.
+	// Regular path: on linux/amd64, it calls through a register or memory.
 	zigoR := zigoLib.Call5(__zigo__.Fn_ghostty_terminal_resize, zig.Ptr(terminal), uintptr(cols), uintptr(rows), uintptr(cellWidthPx), uintptr(cellHeightPx))
 	runtime.KeepAlive(terminal)
 	return int32(zigoR)
@@ -1953,8 +1982,9 @@ func TerminalResize(terminal unsafe.Pointer, cols uint16, rows uint16, cellWidth
 
 // TerminalScrollViewport calls the Zig function ghostty_terminal_scroll_viewport.
 func TerminalScrollViewport(terminal unsafe.Pointer, behavior TerminalScrollViewportBehavior) int32 {
-	// Regular path: on amd64, it calls terminal.c.terminal.scroll_viewport,
-	// which is unbounded: it jumps through a register or memory.
+	// Regular path: on linux/amd64, it calls
+	// terminal.c.terminal.scroll_viewport, which is unbounded: it jumps
+	// through a register or memory.
 	zigoArgs := &struct {
 		a0 unsafe.Pointer
 		a1 TerminalScrollViewportBehavior
@@ -1970,7 +2000,7 @@ func TerminalScrollViewport(terminal unsafe.Pointer, behavior TerminalScrollView
 
 // TerminalSelectAll calls the Zig function ghostty_terminal_select_all.
 func TerminalSelectAll(terminal unsafe.Pointer, outSelection unsafe.Pointer) int32 {
-	// Regular path: on amd64, it loops.
+	// Regular path: on linux/amd64, it loops.
 	zigoR := zigoLib.Call2(__zigo__.Fn_ghostty_terminal_select_all, zig.Ptr(terminal), zig.Ptr(outSelection))
 	runtime.KeepAlive(terminal)
 	runtime.KeepAlive(outSelection)
@@ -1979,7 +2009,7 @@ func TerminalSelectAll(terminal unsafe.Pointer, outSelection unsafe.Pointer) int
 
 // TerminalSelectLine calls the Zig function ghostty_terminal_select_line.
 func TerminalSelectLine(terminal unsafe.Pointer, options unsafe.Pointer, outSelection unsafe.Pointer) int32 {
-	// Regular path: on amd64, it loops.
+	// Regular path: on linux/amd64, it loops.
 	zigoR := zigoLib.Call3(__zigo__.Fn_ghostty_terminal_select_line, zig.Ptr(terminal), zig.Ptr(options), zig.Ptr(outSelection))
 	runtime.KeepAlive(terminal)
 	runtime.KeepAlive(options)
@@ -1989,8 +2019,8 @@ func TerminalSelectLine(terminal unsafe.Pointer, options unsafe.Pointer, outSele
 
 // TerminalSelectOutput calls the Zig function ghostty_terminal_select_output.
 func TerminalSelectOutput(terminal unsafe.Pointer, ref unsafe.Pointer, outSelection unsafe.Pointer) int32 {
-	// Regular path: on amd64, it calls terminal.Screen.selectOutput, which is
-	// unbounded: it loops.
+	// Regular path: on linux/amd64, it calls terminal.Screen.selectOutput,
+	// which is unbounded: it loops.
 	zigoR := zigoLib.Call3(__zigo__.Fn_ghostty_terminal_select_output, zig.Ptr(terminal), zig.Ptr(ref), zig.Ptr(outSelection))
 	runtime.KeepAlive(terminal)
 	runtime.KeepAlive(ref)
@@ -2000,7 +2030,7 @@ func TerminalSelectOutput(terminal unsafe.Pointer, ref unsafe.Pointer, outSelect
 
 // TerminalSelectWord calls the Zig function ghostty_terminal_select_word.
 func TerminalSelectWord(terminal unsafe.Pointer, options unsafe.Pointer, outSelection unsafe.Pointer) int32 {
-	// Regular path: on amd64, it loops.
+	// Regular path: on linux/amd64, it loops.
 	zigoR := zigoLib.Call3(__zigo__.Fn_ghostty_terminal_select_word, zig.Ptr(terminal), zig.Ptr(options), zig.Ptr(outSelection))
 	runtime.KeepAlive(terminal)
 	runtime.KeepAlive(options)
@@ -2010,7 +2040,7 @@ func TerminalSelectWord(terminal unsafe.Pointer, options unsafe.Pointer, outSele
 
 // TerminalSelectWordBetween calls the Zig function ghostty_terminal_select_word_between.
 func TerminalSelectWordBetween(terminal unsafe.Pointer, options unsafe.Pointer, outSelection unsafe.Pointer) int32 {
-	// Regular path: on amd64, it loops.
+	// Regular path: on linux/amd64, it loops.
 	zigoR := zigoLib.Call3(__zigo__.Fn_ghostty_terminal_select_word_between, zig.Ptr(terminal), zig.Ptr(options), zig.Ptr(outSelection))
 	runtime.KeepAlive(terminal)
 	runtime.KeepAlive(options)
@@ -2020,7 +2050,7 @@ func TerminalSelectWordBetween(terminal unsafe.Pointer, options unsafe.Pointer, 
 
 // TerminalSelectionAdjust calls the Zig function ghostty_terminal_selection_adjust.
 func TerminalSelectionAdjust(terminal unsafe.Pointer, selection unsafe.Pointer, adjustment uint32) int32 {
-	// Regular path: on amd64, it jumps through a register or memory.
+	// Regular path: on linux/amd64, it jumps through a register or memory.
 	zigoR := zigoLib.Call3(__zigo__.Fn_ghostty_terminal_selection_adjust, zig.Ptr(terminal), zig.Ptr(selection), uintptr(adjustment))
 	runtime.KeepAlive(terminal)
 	runtime.KeepAlive(selection)
@@ -2029,8 +2059,8 @@ func TerminalSelectionAdjust(terminal unsafe.Pointer, selection unsafe.Pointer, 
 
 // TerminalSelectionContains calls the Zig function ghostty_terminal_selection_contains.
 func TerminalSelectionContains(terminal unsafe.Pointer, selection unsafe.Pointer, pt TerminalGridRefPt, outContains *bool) int32 {
-	// Regular path: on amd64, it calls terminal.c.selection.contains, which is
-	// unbounded: it loops.
+	// Regular path: on linux/amd64, it calls terminal.c.selection.contains,
+	// which is unbounded: it loops.
 	zigoArgs := &struct {
 		a0 unsafe.Pointer
 		a1 unsafe.Pointer
@@ -2061,8 +2091,8 @@ func TerminalSelectionEqual(terminal unsafe.Pointer, a unsafe.Pointer, b unsafe.
 
 // TerminalSelectionOrder calls the Zig function ghostty_terminal_selection_order.
 func TerminalSelectionOrder(terminal unsafe.Pointer, selection unsafe.Pointer, outOrder unsafe.Pointer) int32 {
-	// Regular path: on amd64, it calls terminal.Selection.order, which is
-	// unbounded: it loops.
+	// Regular path: on linux/amd64, it calls terminal.Selection.order, which
+	// is unbounded: it loops.
 	zigoR := zigoLib.Call3(__zigo__.Fn_ghostty_terminal_selection_order, zig.Ptr(terminal), zig.Ptr(selection), zig.Ptr(outOrder))
 	runtime.KeepAlive(terminal)
 	runtime.KeepAlive(selection)
@@ -2072,8 +2102,8 @@ func TerminalSelectionOrder(terminal unsafe.Pointer, selection unsafe.Pointer, o
 
 // TerminalSelectionOrdered calls the Zig function ghostty_terminal_selection_ordered.
 func TerminalSelectionOrdered(terminal unsafe.Pointer, selection unsafe.Pointer, desired uint32, outSelection unsafe.Pointer) int32 {
-	// Regular path: on amd64, it calls terminal.Selection.bottomRight, which
-	// is unbounded: it jumps through a register or memory.
+	// Regular path: on linux/amd64, it calls terminal.Selection.bottomRight,
+	// which is unbounded: it jumps through a register or memory.
 	zigoR := zigoLib.Call4(__zigo__.Fn_ghostty_terminal_selection_ordered, zig.Ptr(terminal), zig.Ptr(selection), uintptr(desired), zig.Ptr(outSelection))
 	runtime.KeepAlive(terminal)
 	runtime.KeepAlive(selection)
@@ -2083,7 +2113,7 @@ func TerminalSelectionOrdered(terminal unsafe.Pointer, selection unsafe.Pointer,
 
 // TerminalSet calls the Zig function ghostty_terminal_set.
 func TerminalSet(terminal unsafe.Pointer, option uint32, value unsafe.Pointer) int32 {
-	// Regular path: on amd64, it loops.
+	// Regular path: on linux/amd64, it loops.
 	zigoR := zigoLib.Call3(__zigo__.Fn_ghostty_terminal_set, zig.Ptr(terminal), uintptr(option), zig.Ptr(value))
 	runtime.KeepAlive(terminal)
 	runtime.KeepAlive(value)
@@ -2092,7 +2122,7 @@ func TerminalSet(terminal unsafe.Pointer, option uint32, value unsafe.Pointer) i
 
 // TerminalVtWrite calls the Zig function ghostty_terminal_vt_write.
 func TerminalVtWrite(terminal unsafe.Pointer, ptr *uint8, len_ uint) {
-	// Regular path: on amd64, it loops.
+	// Regular path: on linux/amd64, it loops.
 	zigoLib.Call3(__zigo__.Fn_ghostty_terminal_vt_write, zig.Ptr(terminal), zig.Ptr(unsafe.Pointer(ptr)), uintptr(len_))
 	runtime.KeepAlive(terminal)
 	runtime.KeepAlive(ptr)
@@ -2100,7 +2130,7 @@ func TerminalVtWrite(terminal unsafe.Pointer, ptr *uint8, len_ uint) {
 
 // TerminalVtWriteUntil calls the Zig function ghostty_terminal_vt_write_until.
 func TerminalVtWriteUntil(terminal unsafe.Pointer, ptr *uint8, len_ uint, boundaries uint32, out unsafe.Pointer) int32 {
-	// Regular path: on amd64, it loops.
+	// Regular path: on linux/amd64, it loops.
 	zigoR := zigoLib.Call5(__zigo__.Fn_ghostty_terminal_vt_write_until, zig.Ptr(terminal), zig.Ptr(unsafe.Pointer(ptr)), uintptr(len_), uintptr(boundaries), zig.Ptr(out))
 	runtime.KeepAlive(terminal)
 	runtime.KeepAlive(ptr)
@@ -2110,7 +2140,7 @@ func TerminalVtWriteUntil(terminal unsafe.Pointer, ptr *uint8, len_ uint, bounda
 
 // TrackedGridRefFree calls the Zig function ghostty_tracked_grid_ref_free.
 func TrackedGridRefFree(ref unsafe.Pointer) {
-	// Regular path: on amd64, it loops.
+	// Regular path: on linux/amd64, it loops.
 	zigoLib.Call1(__zigo__.Fn_ghostty_tracked_grid_ref_free, zig.Ptr(ref))
 	runtime.KeepAlive(ref)
 }
@@ -2125,8 +2155,8 @@ func TrackedGridRefHasValue(ref unsafe.Pointer) bool {
 
 // TrackedGridRefPoint calls the Zig function ghostty_tracked_grid_ref_point.
 func TrackedGridRefPoint(ref unsafe.Pointer, tag uint32, out unsafe.Pointer) int32 {
-	// Regular path: on amd64, it calls terminal.PageList.pointFromPin, which
-	// is unbounded: it loops.
+	// Regular path: on linux/amd64, it calls terminal.PageList.pointFromPin,
+	// which is unbounded: it loops.
 	zigoR := zigoLib.Call3(__zigo__.Fn_ghostty_tracked_grid_ref_point, zig.Ptr(ref), uintptr(tag), zig.Ptr(out))
 	runtime.KeepAlive(ref)
 	runtime.KeepAlive(out)
@@ -2135,7 +2165,7 @@ func TrackedGridRefPoint(ref unsafe.Pointer, tag uint32, out unsafe.Pointer) int
 
 // TrackedGridRefSet calls the Zig function ghostty_tracked_grid_ref_set.
 func TrackedGridRefSet(ref unsafe.Pointer, terminal unsafe.Pointer, pt TerminalGridRefPt) int32 {
-	// Regular path: on amd64, it calls
+	// Regular path: on linux/amd64, it calls
 	// terminal.c.grid_ref_tracked.tracked_grid_ref_set, which is unbounded: it
 	// calls terminal.PageList.untrackPin, which is unbounded: it loops.
 	zigoArgs := &struct {
@@ -2176,7 +2206,7 @@ func UnicodeCodepointWidth(cp uint32) uint8 {
 
 // UnicodeGraphemeWidth calls the Zig function ghostty_unicode_grapheme_width.
 func UnicodeGraphemeWidth(cps *uint32, len_ uint, width *uint8) uint {
-	// Regular path: on amd64, it loops.
+	// Regular path: on linux/amd64, it loops.
 	zigoR := zigoLib.Call3(__zigo__.Fn_ghostty_unicode_grapheme_width, zig.Ptr(unsafe.Pointer(cps)), uintptr(len_), zig.Ptr(unsafe.Pointer(width)))
 	runtime.KeepAlive(cps)
 	runtime.KeepAlive(width)

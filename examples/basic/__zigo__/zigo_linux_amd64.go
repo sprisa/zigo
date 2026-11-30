@@ -16,41 +16,47 @@ var data string
 // Image is the Zig library for this platform.
 var Image = &zig.Image{
 	Data:       data,
-	RelocsAt:   26523,
-	SymbolsAt:  26531,
-	MemSize:    34728,
-	AuxvOffset: 34256,
+	RelocsAt:   26459,
+	ImportsAt:  26467,
+	SymbolsAt:  26468,
+	MemSize:    34664,
+	AuxvOffset: 34192,
 	Segments: []zig.Segment{
 		{Start: 0, End: 14012, Data: 0, Size: 14012, Writable: false, Executable: false},
-		{Start: 18112, End: 30111, Data: 14012, Size: 11999, Writable: false, Executable: true},
-		{Start: 34208, End: 34728, Data: 26011, Size: 512, Writable: true, Executable: false},
+		{Start: 18112, End: 30047, Data: 14012, Size: 11935, Writable: false, Executable: true},
+		{Start: 34144, End: 34664, Data: 25947, Size: 512, Writable: true, Executable: false},
 	},
 }
 
 // Offsets of the exported functions in the image.
 const (
-	Fn_add            = 28896
-	Fn_add_fast       = 28896
+	Fn_add            = 28832
+	Fn_add_fast       = 28832
 	Fn_auxval         = 22400
 	Fn_checked_sqrt   = 18112
-	Fn_count_byte     = 28784
+	Fn_count_byte     = 28720
 	Fn_count_entries  = 22416
-	Fn_deep           = 23408
-	Fn_div_mod        = 28512
-	Fn_explicit_panic = 23552
-	Fn_fill           = 28576
-	Fn_format_squares = 27360
-	Fn_is_even        = 28848
-	Fn_lookup         = 27312
-	Fn_lookup_fast    = 27264
+	Fn_deep           = 23344
+	Fn_div_mod        = 28448
+	Fn_explicit_panic = 23488
+	Fn_fill           = 28512
+	Fn_format_squares = 27296
+	Fn_is_even        = 28784
+	Fn_lookup         = 27248
+	Fn_lookup_fast    = 27200
 	Fn_monotonic_ns   = 20752
-	Fn_negate         = 28864
-	Fn_next_call      = 28448
-	Fn_pick           = 28832
-	Fn_scaled         = 28400
-	Fn_second         = 28880
-	Fn_set_multiplier = 28432
-	Fn_spin           = 23328
-	Fn_sum_u32        = 28736
-	Fn_total_len      = 28480
+	Fn_negate         = 28800
+	Fn_next_call      = 28384
+	Fn_pick           = 28768
+	Fn_scaled         = 28336
+	Fn_second         = 28816
+	Fn_set_multiplier = 28368
+	Fn_spin           = 23264
+	Fn_sum_u32        = 28672
+	Fn_total_len      = 28416
+)
+
+// Whether this platform uses the fast path, for functions that only some do.
+const (
+	Fast_next_call = true
 )

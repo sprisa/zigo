@@ -17,30 +17,43 @@ type Panic = zig.Panic
 
 // Allocate calls the Zig function allocate.
 func Allocate(n uint64) uint64 {
-	// Regular path: on amd64, it loops.
+	// Regular path: on linux/amd64, it loops.
 	return uint64(zigoLib.Call1(__zigo__.Fn_allocate, uintptr(n)))
 }
 
 // Bump calls the Zig function bump.
 func Bump() uint64 {
-	// Fast path: zigo proved it bounded.
-	return uint64(zigoLib.Fast0(__zigo__.Fn_bump))
+	// Fast path where zigo proved it bounded, and regular path elsewhere: on
+	// darwin/amd64, it calls through a register or memory.
+	if __zigo__.Fast_bump {
+		return uint64(zigoLib.Fast0(__zigo__.Fn_bump))
+	}
+	return uint64(zigoLib.Call0(__zigo__.Fn_bump))
 }
 
 // PanicWithThreadlocal calls the Zig function panic_with_threadlocal.
 func PanicWithThreadlocal(code uint64) {
-	// Fast path: zigo proved it bounded.
-	zigoLib.Fast1(__zigo__.Fn_panic_with_threadlocal, uintptr(code))
+	// Fast path where zigo proved it bounded, and regular path elsewhere: on
+	// darwin/amd64, it calls through a register or memory.
+	if __zigo__.Fast_panic_with_threadlocal {
+		zigoLib.Fast1(__zigo__.Fn_panic_with_threadlocal, uintptr(code))
+		return
+	}
+	zigoLib.Call1(__zigo__.Fn_panic_with_threadlocal, uintptr(code))
 }
 
 // ReadAndChange calls the Zig function read_and_change.
 func ReadAndChange() uint64 {
-	// Fast path: zigo proved it bounded.
-	return uint64(zigoLib.Fast0(__zigo__.Fn_read_and_change))
+	// Fast path where zigo proved it bounded, and regular path elsewhere: on
+	// darwin/amd64, it calls through a register or memory.
+	if __zigo__.Fast_read_and_change {
+		return uint64(zigoLib.Fast0(__zigo__.Fn_read_and_change))
+	}
+	return uint64(zigoLib.Call0(__zigo__.Fn_read_and_change))
 }
 
 // ThreadId calls the Zig function thread_id.
 func ThreadId() uint64 {
-	// Regular path: on amd64, it makes a system call.
+	// Regular path: on linux/amd64, it makes a system call.
 	return uint64(zigoLib.Call0(__zigo__.Fn_thread_id))
 }

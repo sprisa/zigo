@@ -16,60 +16,66 @@ var data string
 // Image is the Zig library for this platform.
 var Image = &zig.Image{
 	Data:       data,
-	RelocsAt:   12931,
-	SymbolsAt:  12945,
-	MemSize:    21152,
+	RelocsAt:   12819,
+	ImportsAt:  12833,
+	SymbolsAt:  12834,
+	MemSize:    21040,
 	AuxvOffset: -1,
 	Segments: []zig.Segment{
-		{Start: 0, End: 4428, Data: 0, Size: 4428, Writable: false, Executable: false},
-		{Start: 8528, End: 16735, Data: 4428, Size: 8207, Writable: false, Executable: true},
-		{Start: 20832, End: 21152, Data: 12635, Size: 296, Writable: true, Executable: false},
+		{Start: 0, End: 4364, Data: 0, Size: 4364, Writable: false, Executable: false},
+		{Start: 8464, End: 16623, Data: 4364, Size: 8159, Writable: false, Executable: true},
+		{Start: 20720, End: 21040, Data: 12523, Size: 296, Writable: true, Executable: false},
 	},
 }
 
 // Offsets of the exported functions in the image.
 const (
-	Fn_bounded_add                = 15328
-	Fn_bounded_atomic_load        = 14880
-	Fn_bounded_atomic_store       = 14864
-	Fn_bounded_branches           = 15184
-	Fn_bounded_call_chain         = 15136
-	Fn_bounded_folded_recursion   = 14608
-	Fn_bounded_getter             = 15280
-	Fn_bounded_index_checked      = 14960
-	Fn_bounded_nested_switch      = 12672
-	Fn_bounded_overflow_checked   = 14928
-	Fn_bounded_select             = 15296
-	Fn_bounded_setter             = 15248
-	Fn_bounded_switch             = 12912
-	Fn_bounded_switch_values      = 13104
-	Fn_bounded_tail_call          = 15120
-	Fn_bounded_unrolled           = 15088
-	Fn_bounded_unwrap             = 14896
-	Fn_bounded_vector             = 14992
-	Fn_maybe_atomic_add           = 11456
-	Fn_maybe_fixed_copy           = 11440
-	Fn_unbounded_call_tree        = 11472
-	Fn_unbounded_calls_loop       = 13328
-	Fn_unbounded_cas_spin         = 13520
-	Fn_unbounded_count_loop       = 14736
-	Fn_unbounded_fn_pointer       = 13712
-	Fn_unbounded_function_table   = 12032
-	Fn_unbounded_futex_lock       = 13344
-	Fn_unbounded_interpreter      = 12352
-	Fn_unbounded_memcpy           = 14400
-	Fn_unbounded_memset           = 14368
-	Fn_unbounded_mutual_recursion = 14464
-	Fn_unbounded_noreturn_loop    = 13184
-	Fn_unbounded_page_allocator   = 13552
-	Fn_unbounded_recursion        = 14544
-	Fn_unbounded_sleep            = 14272
-	Fn_unbounded_spin_until       = 13488
-	Fn_unbounded_state_machine    = 12160
-	Fn_unbounded_strlen           = 13136
-	Fn_unbounded_sum_slice        = 14688
-	Fn_unbounded_switch_case      = 12560
-	Fn_unbounded_switch_syscall   = 12464
-	Fn_unbounded_syscall          = 14336
-	Fn_unbounded_tail_calls_loop  = 13248
+	Fn_bounded_add                = 15216
+	Fn_bounded_atomic_load        = 14768
+	Fn_bounded_atomic_store       = 14752
+	Fn_bounded_branches           = 15072
+	Fn_bounded_call_chain         = 15024
+	Fn_bounded_folded_recursion   = 14496
+	Fn_bounded_getter             = 15168
+	Fn_bounded_index_checked      = 14848
+	Fn_bounded_nested_switch      = 12576
+	Fn_bounded_overflow_checked   = 14816
+	Fn_bounded_select             = 15184
+	Fn_bounded_setter             = 15136
+	Fn_bounded_switch             = 12816
+	Fn_bounded_switch_values      = 13008
+	Fn_bounded_tail_call          = 15008
+	Fn_bounded_unrolled           = 14976
+	Fn_bounded_unwrap             = 14784
+	Fn_bounded_vector             = 14880
+	Fn_maybe_atomic_add           = 11360
+	Fn_maybe_fixed_copy           = 11344
+	Fn_unbounded_call_tree        = 11376
+	Fn_unbounded_calls_loop       = 13232
+	Fn_unbounded_cas_spin         = 13424
+	Fn_unbounded_count_loop       = 14624
+	Fn_unbounded_fn_pointer       = 13616
+	Fn_unbounded_function_table   = 11936
+	Fn_unbounded_futex_lock       = 13248
+	Fn_unbounded_interpreter      = 12256
+	Fn_unbounded_memcpy           = 14288
+	Fn_unbounded_memset           = 14256
+	Fn_unbounded_mutual_recursion = 14352
+	Fn_unbounded_noreturn_loop    = 13088
+	Fn_unbounded_page_allocator   = 13456
+	Fn_unbounded_recursion        = 14432
+	Fn_unbounded_sleep            = 14176
+	Fn_unbounded_spin_until       = 13392
+	Fn_unbounded_state_machine    = 12064
+	Fn_unbounded_strlen           = 13040
+	Fn_unbounded_sum_slice        = 14576
+	Fn_unbounded_switch_case      = 12464
+	Fn_unbounded_switch_syscall   = 12368
+	Fn_unbounded_syscall          = 14240
+	Fn_unbounded_tail_calls_loop  = 13152
+)
+
+// Whether this platform uses the fast path, for functions that only some do.
+const (
+	Fast_maybe_atomic_add = true
 )

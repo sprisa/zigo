@@ -15,16 +15,20 @@ import (
 
 // image is a linked library, ready to generate Go code from.
 type image struct {
-	data       []byte // Each segment's file-backed part, in order.
-	memSize    uint64
-	segments   []segment
-	relocs     []uint32
-	auxvOffset int64
-	functions  []function // Sorted by start.
-	files      []string
-	lines      []line // Sorted by address.
-	exports    []export
-	skipped    []skipped
+	data     []byte // Each segment's file-backed part, in order.
+	memSize  uint64
+	segments []segment
+	relocs   []uint32
+	// imports and initializers are for macOS: the pointers to libSystem, and
+	// the functions to call first, by address.
+	imports      []machoImport
+	initializers []uint64
+	auxvOffset   int64
+	functions    []function // Sorted by start.
+	files        []string
+	lines        []line // Sorted by address.
+	exports      []export
+	skipped      []skipped
 	// signatures are what the debug info has of exported functions'
 	// signatures, by name, if zigo reads them only to check them.
 	signatures map[string]export
@@ -34,8 +38,11 @@ type image struct {
 	// libcInit and threadInit are the addresses of libc's setup functions,
 	// or 0 without libc.
 	libcInit, threadInit uint64
-	// libcFunctions lists what the library uses libc for.
+	// libcFunctions lists what the library uses libc for, or on macOS,
+	// libSystem.
 	libcFunctions []string
+	// dataInCode is data between instructions, on macOS.
+	dataInCode []machoRange
 	// noreturn holds the start addresses of functions the debug info marks
 	// noreturn.
 	noreturn map[uint64]bool
@@ -46,6 +53,9 @@ type image struct {
 
 type threadLocalSegment struct {
 	start, fileSize, memSize, align uint64
+	// vars is the address of macOS's descriptions of the variables, and
+	// varsCount is how many there are.
+	vars, varsCount uint64
 }
 
 type segment struct {
@@ -130,17 +140,35 @@ func readImage(path, srcDir, zigLibDir string, exports []string, signatures bool
 	if err != nil {
 		return nil, fmt.Errorf("reading debug info: %w", err)
 	}
-	if err := img.readLines(d, srcDir, zigLibDir); err != nil {
+	var lines lineReader
+	if err := lines.read(img, d, sameAddress, srcDir, zigLibDir); err != nil {
 		return nil, err
 	}
-	if img.noreturn, err = readNoreturn(d); err != nil {
+	lines.finish(img)
+	img.noreturn = map[uint64]bool{}
+	if err := readNoreturn(d, sameAddress, img.noreturn); err != nil {
 		return nil, err
 	}
-	if signatures {
-		found, err := readSignatures(d, img.exports)
-		if err != nil {
-			return nil, err
-		}
+	exported, found := slices.Clone(img.exports), map[uint64]bool{}
+	if err := readSignatures(d, sameAddress, exported, found); err != nil {
+		return nil, err
+	}
+	img.useSignatures(exported, found, signatures)
+	return img, nil
+}
+
+// addressFunc returns where in the image the code at an address in debug info
+// is. It returns false if it is not there.
+type addressFunc func(addr uint64) (uint64, bool)
+
+func sameAddress(addr uint64) (uint64, bool) { return addr, true }
+
+// useSignatures keeps the signatures in exported, which readSignatures found
+// for the addresses in found. They are either for exports, or only to check
+// those from another platform.
+func (img *image) useSignatures(exported []export, found map[uint64]bool, forExports bool) {
+	if forExports {
+		img.exports = exported
 		for i := range img.exports {
 			e := &img.exports[i]
 			if e.zig && e.result == nil && e.unsupported == "" && img.usesHiddenResult(e.addr) {
@@ -148,12 +176,7 @@ func readImage(path, srcDir, zigLibDir string, exports []string, signatures bool
 			}
 		}
 		img.skipUnsupported(found)
-		return img, nil
-	}
-	exported := slices.Clone(img.exports)
-	found, err := readSignatures(d, exported)
-	if err != nil {
-		return nil, err
+		return
 	}
 	img.signatures = map[string]export{}
 	for _, e := range exported {
@@ -161,7 +184,6 @@ func readImage(path, srcDir, zigLibDir string, exports []string, signatures bool
 			img.signatures[e.name] = e
 		}
 	}
-	return img, nil
 }
 
 // clearHeaders zeroes the ELF and program headers lld places at the start
@@ -270,8 +292,14 @@ func (img *image) readSymbols(f *elf.File, exports []string) error {
 			}
 		}
 	}
-	// Exported functions have two names at one address: the export's, and
-	// Zig's qualified one, such as basic.lookup. Keep the qualified one.
+	img.sortFunctions()
+	return nil
+}
+
+// sortFunctions sorts the functions and exports, and leaves one function at
+// each address. Exported functions have two names there: the export's, and
+// Zig's qualified one, such as basic.lookup. It keeps the qualified one.
+func (img *image) sortFunctions() {
 	qualified := func(f function) int {
 		if strings.Contains(f.name, ".") {
 			return 0
@@ -283,14 +311,19 @@ func (img *image) readSymbols(f *elf.File, exports []string) error {
 	})
 	img.functions = slices.CompactFunc(img.functions, func(a, b function) bool { return a.start == b.start })
 	slices.SortFunc(img.exports, func(a, b export) int { return cmp.Compare(a.name, b.name) })
-	return nil
 }
 
-// readLines keeps the debug line table rows inside the image's functions,
-// one row per change of line. Code the compiler inlined into a function is
-// attributed to its call site in that function, so a Zig stack trace shows
-// the line in the function itself rather than one inside, say, std.fmt.
-func (img *image) readLines(d *dwarf.Data, srcDir, zigLibDir string) error {
+// lineReader reads an image's files and lines.
+type lineReader struct {
+	lines     []line
+	fileIndex map[string]uint32
+}
+
+// read keeps the debug line table rows inside the image's functions. Code the
+// compiler inlined into a function is attributed to its call site in that
+// function, so a Zig stack trace shows the line in the function itself rather
+// than one inside, say, std.fmt.
+func (lr *lineReader) read(img *image, d *dwarf.Data, address addressFunc, srcDir, zigLibDir string) error {
 	// functionAt returns the start of the function containing addr.
 	functionAt := func(addr uint64) (uint64, bool) {
 		i, found := slices.BinarySearchFunc(img.functions, addr, func(f function, a uint64) int { return cmp.Compare(f.start, a) })
@@ -302,18 +335,19 @@ func (img *image) readLines(d *dwarf.Data, srcDir, zigLibDir string) error {
 		}
 		return 0, false
 	}
-	fileIndex := map[string]uint32{}
+	if lr.fileIndex == nil {
+		lr.fileIndex = map[string]uint32{}
+	}
 	file := func(path string) uint32 {
 		name := displayPath(path, srcDir, zigLibDir)
-		fi, ok := fileIndex[name]
+		fi, ok := lr.fileIndex[name]
 		if !ok {
 			fi = uint32(len(img.files))
-			fileIndex[name] = fi
+			lr.fileIndex[name] = fi
 			img.files = append(img.files, name)
 		}
 		return fi
 	}
-	var lines []line
 	r := d.Reader()
 	for {
 		entry, err := r.Next()
@@ -321,27 +355,27 @@ func (img *image) readLines(d *dwarf.Data, srcDir, zigLibDir string) error {
 			return err
 		}
 		if entry == nil {
-			break
+			return nil
 		}
 		if entry.Tag != dwarf.TagCompileUnit {
 			r.SkipChildren()
 			continue
 		}
-		lr, err := d.LineReader(entry)
-		if err != nil || lr == nil {
+		rows, err := d.LineReader(entry)
+		if err != nil || rows == nil {
 			r.SkipChildren()
 			continue
 		}
 		var sites []inlineSite
 		var defines map[uint64]bool
 		if entry.Children {
-			if sites, defines, err = readUnit(d, r, lr.Files()); err != nil {
+			if sites, defines, err = readUnit(d, r, rows.Files(), address); err != nil {
 				return err
 			}
 		}
 		var row dwarf.LineEntry
 		for {
-			if err := lr.Next(&row); err != nil {
+			if err := rows.Next(&row); err != nil {
 				if errors.Is(err, io.EOF) {
 					break
 				}
@@ -350,22 +384,29 @@ func (img *image) readLines(d *dwarf.Data, srcDir, zigLibDir string) error {
 			if row.EndSequence || row.File == nil || row.Line <= 0 {
 				continue
 			}
+			addr, ok := address(row.Address)
+			if !ok {
+				continue
+			}
 			// Only the unit defining a function describes its lines: other
 			// units' rows can overlap it, left over from code the linker
 			// discarded.
-			if fn, ok := functionAt(row.Address); !ok || !defines[fn] {
+			if fn, ok := functionAt(addr); !ok || !defines[fn] {
 				continue
 			}
-			l := line{addr: row.Address, file: file(row.File.Name), line: uint32(row.Line)}
+			l := line{addr: addr, file: file(row.File.Name), line: uint32(row.Line)}
 			if site, ok := siteAt(sites, row.Address); ok {
 				l.file, l.line = file(site.file), site.line
 			}
-			lines = append(lines, l)
+			lr.lines = append(lr.lines, l)
 		}
 	}
-	slices.SortStableFunc(lines, func(a, b line) int { return cmp.Compare(a.addr, b.addr) })
-	img.lines = slices.CompactFunc(lines, func(a, b line) bool { return a.file == b.file && a.line == b.line })
-	return nil
+}
+
+// finish sorts the rows, and keeps one for each change of line.
+func (lr *lineReader) finish(img *image) {
+	slices.SortStableFunc(lr.lines, func(a, b line) int { return cmp.Compare(a.addr, b.addr) })
+	img.lines = slices.CompactFunc(lr.lines, func(a, b line) bool { return a.file == b.file && a.line == b.line })
 }
 
 // inlineSite is code inlined into a function, and where the function
@@ -377,9 +418,10 @@ type inlineSite struct {
 }
 
 // readUnit reads a compile unit's children, whose entry r just returned. It
-// returns the outermost inlined calls in its functions, sorted by address,
-// and the start addresses of the functions it defines.
-func readUnit(d *dwarf.Data, r *dwarf.Reader, files []*dwarf.LineFile) ([]inlineSite, map[uint64]bool, error) {
+// returns the outermost inlined calls in its functions, sorted by address in
+// the debug info, and the start addresses in the image of the functions it
+// defines.
+func readUnit(d *dwarf.Data, r *dwarf.Reader, files []*dwarf.LineFile, address addressFunc) ([]inlineSite, map[uint64]bool, error) {
 	var sites []inlineSite
 	defines := map[uint64]bool{}
 	var walk func(inInline bool) error
@@ -394,7 +436,9 @@ func readUnit(d *dwarf.Data, r *dwarf.Reader, files []*dwarf.LineFile) ([]inline
 			}
 			if e.Tag == dwarf.TagSubprogram {
 				if low, ok := e.Val(dwarf.AttrLowpc).(uint64); ok {
-					defines[low] = true
+					if low, ok = address(low); ok {
+						defines[low] = true
+					}
 				}
 			}
 			childInline := inInline
@@ -439,21 +483,20 @@ func siteAt(sites []inlineSite, addr uint64) (inlineSite, bool) {
 	return inlineSite{}, false
 }
 
-// readNoreturn returns the start addresses of the functions the debug info
-// marks noreturn, directly or through the declaration they implement.
-func readNoreturn(d *dwarf.Data) (map[uint64]bool, error) {
+// readNoreturn adds to out the start addresses of the functions the debug
+// info marks noreturn, directly or through the declaration they implement.
+func readNoreturn(d *dwarf.Data, address addressFunc, out map[uint64]bool) error {
 	declared := map[dwarf.Offset]bool{}
 	type instance struct {
 		low    uint64
 		origin dwarf.Offset
 	}
 	var instances []instance
-	out := map[uint64]bool{}
 	r := d.Reader()
 	for {
 		e, err := r.Next()
 		if err != nil {
-			return nil, err
+			return err
 		}
 		if e == nil {
 			break
@@ -466,6 +509,9 @@ func readNoreturn(d *dwarf.Data) (map[uint64]bool, error) {
 			declared[e.Offset] = true
 		}
 		low, hasLow := e.Val(dwarf.AttrLowpc).(uint64)
+		if hasLow {
+			low, hasLow = address(low)
+		}
 		if !hasLow {
 			continue
 		}
@@ -483,7 +529,7 @@ func readNoreturn(d *dwarf.Data) (map[uint64]bool, error) {
 			out[in.low] = true
 		}
 	}
-	return out, nil
+	return nil
 }
 
 // displayPath shortens a source path for stack traces, so generated files

@@ -48,7 +48,7 @@ func TestInstalledMusl(t *testing.T) {
 			t.Fatal(err)
 		}
 		if _, err := patchThreadPointer(tg.zigArch, string(header), layout{stackSize: defaultStackSize}); err != nil {
-			t.Errorf("%s: %v", tg.goarch, err)
+			t.Errorf("%s: %v", tg, err)
 		}
 	}
 }
@@ -148,17 +148,18 @@ func TestLibcDetection(t *testing.T) {
 				t.Fatal(err)
 			}
 			for _, tg := range targets {
-				img := lib.images[tg.goarch]
+				img := lib.images[tg.String()]
 				if !slices.Equal(img.libcFunctions, c.want) {
-					t.Errorf("%s: uses %v from libc, want %v", tg.goarch, img.libcFunctions, c.want)
+					t.Errorf("%s: uses %v from libc, want %v", tg, img.libcFunctions, c.want)
 				}
-				if linked := img.libcInit != 0 && img.threadInit != 0; linked != (c.want != nil) {
-					t.Errorf("%s: libc linked: %v", tg.goarch, linked)
+				// On macOS, it is libSystem, which is never linked in.
+				if linked := img.libcInit != 0 && img.threadInit != 0; linked != (c.want != nil && tg.goos == "linux") {
+					t.Errorf("%s: libc linked: %v", tg, linked)
 				}
 				// libc must not bring in threadlocal variables, which Zig's
 				// own malloc has: they slow down every call.
 				if img.threadLocals != nil {
-					t.Errorf("%s: the image has threadlocal variables", tg.goarch)
+					t.Errorf("%s: the image has threadlocal variables", tg)
 				}
 			}
 			// Regression test: libc's functions once became exports.
@@ -210,8 +211,9 @@ func TestLibcAllowsPthreadCreate(t *testing.T) {
 	}
 }
 
-// Libraries use zigo's faster memory functions instead of compiler-rt's and
-// libc's, whether or not they have libc, unless they have their own.
+// On Linux, libraries use zigo's faster memory functions instead of
+// compiler-rt's and libc's, whether or not they have libc, unless they have
+// their own. On macOS, libSystem's are already fast.
 func TestMemoryFunctions(t *testing.T) {
 	const use = `extern fn memcmp([*]const u8, [*]const u8, usize) c_int;
 		export fn f(a: [*]const u8, b: [*]const u8, n: usize) c_int { return memcmp(a, b, n); }
@@ -238,14 +240,18 @@ func TestMemoryFunctions(t *testing.T) {
 			}
 			for _, tg := range targets {
 				var got []string
-				for _, f := range lib.images[tg.goarch].functions {
+				for _, f := range lib.images[tg.String()].functions {
 					if name := f.name[strings.LastIndex(f.name, ".")+1:]; name == "memcmp" || name == "strcspn" {
 						got = append(got, f.name)
 					}
 				}
 				slices.Sort(got)
-				if !slices.Equal(got, c.want) {
-					t.Errorf("%s: the image has %q, want %q", tg.goarch, got, c.want)
+				want := c.want
+				if tg.goos == "darwin" && c.name != "its own" {
+					want = nil
+				}
+				if !slices.Equal(got, want) {
+					t.Errorf("%s: the image has %q, want %q", tg, got, want)
 				}
 			}
 		})
