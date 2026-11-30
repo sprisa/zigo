@@ -16,15 +16,15 @@ var data string
 // Image is the Zig library for this platform.
 var Image = &zig.Image{
 	Data:       data,
-	RelocsAt:   1508586,
-	ImportsAt:  1510254,
-	SymbolsAt:  1511547,
+	RelocsAt:   1508762,
+	ImportsAt:  1510430,
+	SymbolsAt:  1511723,
 	MemSize:    1684976,
 	AuxvOffset: -1,
 	Segments: []zig.Segment{
-		{Start: 0, End: 1630136, Data: 0, Size: 1479370, Writable: false, Executable: true},
-		{Start: 1638400, End: 1638416, Data: 1479370, Size: 16, Writable: false, Executable: false},
-		{Start: 1654784, End: 1684976, Data: 1479386, Size: 29200, Writable: true, Executable: false},
+		{Start: 0, End: 1630312, Data: 0, Size: 1479546, Writable: false, Executable: true},
+		{Start: 1638400, End: 1638416, Data: 1479546, Size: 16, Writable: false, Executable: false},
+		{Start: 1654784, End: 1684976, Data: 1479562, Size: 29200, Writable: true, Executable: false},
 	},
 }
 
@@ -303,7 +303,7 @@ const (
 	Fn_sqlite3_zigo_exec               = 132620
 	Fn_sqlite3_zigo_exec_all           = 133452
 	Fn_sqlite3_zigo_fetch              = 134288
-	Fn_sqlite3_zigo_table              = 135404
-	Fn_sqlite3_zigo_table_free         = 135356
+	Fn_sqlite3_zigo_table              = 135576
+	Fn_sqlite3_zigo_table_free         = 135528
 	Fn_sqlite3_zigo_test_abort         = 134100
 )

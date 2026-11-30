@@ -63,7 +63,8 @@ func ExecAll[T any](s *Stmt, rows iter.Seq[T], bind func(s *Stmt, row T)) (Resul
 type execQueue struct {
 	s       *Stmt
 	maxRows int
-	// values and refs are as in Stmt, for each row.
+	// values and refs are as in Stmt, for each row, with room for more. Past
+	// the queued rows, refs are nil.
 	values []value
 	refs   []unsafe.Pointer
 	rows   int
@@ -101,15 +102,26 @@ func (q *execQueue) add() error {
 	if err := s.ready(); err != nil {
 		return q.failed(err)
 	}
-	start := len(q.values)
-	q.values = append(q.values, s.params...)
-	q.refs = append(q.refs, s.refs...)
-	q.rows++
-	for i := range s.params {
-		q.bytes += int(s.params[i].n)
+	start := q.rows * len(s.params)
+	if start+len(s.params) > len(q.values) {
+		q.grow()
 	}
+	values, refs := q.values[start:][:len(s.params)], q.refs[start:][:len(s.params)]
+	blobs := false
+	for i, v := range s.params {
+		values[i] = v
+		if ref := s.refs[i]; ref != nil { // It is nil already.
+			refs[i] = ref
+		}
+		q.bytes += int(v.n)
+		blobs = blobs || v.typ == Blob
+	}
+	q.rows++
 	if q.bytes > maxBufSize || q.rows == q.maxRows {
 		return q.run()
+	}
+	if !blobs {
+		return nil
 	}
 	for i := range s.params {
 		if v := &q.values[start+i]; v.typ == Blob && v.n > 0 {
@@ -118,6 +130,14 @@ func (q *execQueue) add() error {
 		}
 	}
 	return nil
+}
+
+// grow makes room for more rows, but not for all of them at once, since there
+// may be only a few.
+func (q *execQueue) grow() {
+	n := min(max(4, 4*q.rows), q.maxRows) * len(q.s.params)
+	q.values = append(make([]value, 0, n), q.values...)[:n]
+	q.refs = append(make([]unsafe.Pointer, 0, n), q.refs...)[:n]
 }
 
 // copyBlob returns a copy of b, which is valid while something refers to it
@@ -170,8 +190,8 @@ func (q *execQueue) run() error {
 	if q.out.rows > 0 {
 		q.result.LastInsertRowID = q.out.lastInsertRowID
 	}
-	clear(q.refs)
-	q.values, q.refs, q.blobs = q.values[:0], q.refs[:0], q.blobs[:0]
+	clear(q.refs[:q.rows*len(s.params)])
+	q.blobs = q.blobs[:0]
 	q.rows, q.bytes = 0, 0
 	switch rc {
 	case 0:
