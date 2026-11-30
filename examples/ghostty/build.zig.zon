@@ -1,0 +1,13 @@
+.{
+    .name = .zigo_ghostty_example,
+    .version = "0.0.0",
+    .fingerprint = 0x59cf3dc4b3eeb35a,
+    .minimum_zig_version = "0.17.1",
+    .dependencies = .{
+        .ghostty = .{
+            .url = "https://github.com/ghostty-org/ghostty/archive/74d1983f27eb004ef442c8353bd703eba19c93b6.tar.gz",
+            .hash = "ghostty-1.4.1-dev-5UdBC5lRpwU0IBJN3sYLcr6jP2Lf07tFeqONdE5bvAH6",
+        },
+    },
+    .paths = .{ "build.zig", "build.zig.zon" },
+}

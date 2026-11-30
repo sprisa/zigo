@@ -1,0 +1,6 @@
+# Generated Zig library images: binary, never diffed or merged as text.
+*.zigo binary linguist-generated
+# Generated Go code.
+**/__zigo__/** linguist-generated
+examples/**/zigo.go linguist-generated
+sqlite/lib/zigo.go linguist-generated

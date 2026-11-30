@@ -1,0 +1,13 @@
+.{
+    .name = .zigo_sqlite,
+    .version = "0.0.0",
+    .fingerprint = 0xb7d574244f2181c9,
+    .minimum_zig_version = "0.17.0",
+    .dependencies = .{
+        .sqlite = .{
+            .url = "https://sqlite.org/2026/sqlite-autoconf-3540100.tar.gz",
+            .hash = "N-V-__8AAIAUxgDw-ekdWkSyn-UlfnooAhAFgfPfuwjTrMp-",
+        },
+    },
+    .paths = .{ "build.zig", "build.zig.zon", "src" },
+}

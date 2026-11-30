@@ -1,0 +1,375 @@
+package main
+
+import (
+	"debug/dwarf"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+)
+
+// export is an exported Zig function and its Go signature.
+type export struct {
+	name   string
+	addr   uint64
+	params []param
+	result *goType // nil for void.
+	// debugName is the name in the debug info. It is not always this name:
+	// when functions have the same code, the compiler can keep one of them.
+	debugName string
+	zig       bool // Whether Zig compiled it, rather than a C compiler.
+
+	unsupported string // Why zigo cannot call it, if it cannot.
+	fast        bool   // Call it without the scheduler handoff.
+	// bounded reports whether the analysis proved it bounded on every
+	// platform; unboundedReason says why not.
+	bounded         bool
+	unboundedReason string
+}
+
+type param struct {
+	name string
+	typ  goType
+}
+
+// kind is how a value crosses the call boundary.
+type kind int
+
+const (
+	kindInt     kind = iota // An integer, enum or bool in one register.
+	kindBool                // A bool in one register.
+	kindPointer             // A pointer in one register.
+	kindString              // zigo.String: pointer and length registers.
+	kindSlice               // zigo.Slice(T): pointer and length registers.
+	kindFloat               // A float, through an adapter. See byvalue.go.
+	kindStruct              // A struct or union, through an adapter.
+)
+
+type goType struct {
+	kind kind
+	// name is the Go type: uint64, *uint32, unsafe.Pointer, string, []byte...
+	name string
+	// size in bytes, for all kinds but kindString, kindSlice and kindStruct.
+	size int64
+	// ctype is the layout, for kindStruct. nameTypes sets name.
+	ctype *cType
+}
+
+// describe formats e's Go signature, for messages.
+func (e export) describe() string {
+	var params []string
+	for _, p := range e.params {
+		params = append(params, p.name+" "+p.typ.name)
+	}
+	s := e.name + "(" + strings.Join(params, ", ") + ")"
+	if e.result != nil {
+		s += " " + e.result.name
+	}
+	return s
+}
+
+// registers returns how many argument registers t takes.
+func (t goType) registers() int {
+	if t.kind == kindString || t.kind == kindSlice {
+		return 2
+	}
+	return 1
+}
+
+// maxRegisters is the number of argument registers zigo passes. Functions
+// that need more have adapters.
+const maxRegisters = 6
+
+// skipped is an exported function zigo cannot call, and why.
+type skipped struct {
+	name, reason string
+}
+
+// readSignatures finds each export's parameters and result in the debug
+// info, matching functions by address. It returns the addresses of those it
+// found. If zigo does not support an export's signature, it says why there.
+func readSignatures(d *dwarf.Data, exports []export) (map[uint64]bool, error) {
+	// A function can be exported with several names.
+	byAddr := map[uint64][]*export{}
+	for i := range exports {
+		byAddr[exports[i].addr] = append(byAddr[exports[i].addr], &exports[i])
+	}
+	found := map[uint64]bool{}
+	zig := false
+	r := d.Reader()
+	for {
+		entry, err := r.Next()
+		if err != nil {
+			return nil, err
+		}
+		if entry == nil {
+			return found, nil
+		}
+		if entry.Tag == dwarf.TagCompileUnit {
+			producer, _ := entry.Val(dwarf.AttrProducer).(string)
+			zig = strings.HasPrefix(producer, "zig ")
+		}
+		if entry.Tag != dwarf.TagSubprogram {
+			continue
+		}
+		low, ok := entry.Val(dwarf.AttrLowpc).(uint64)
+		names := byAddr[low]
+		if !ok || len(names) == 0 || found[low] {
+			if entry.Children {
+				r.SkipChildren()
+			}
+			continue
+		}
+		found[low] = true
+		var sig export
+		if err := readSignature(d, r, entry, &sig); err != nil {
+			sig.unsupported = err.Error()
+		}
+		for _, e := range names {
+			e.params, e.result = slices.Clone(sig.params), sig.result
+			e.debugName, e.zig, e.unsupported = sig.debugName, zig, sig.unsupported
+		}
+	}
+}
+
+// skipUnsupported moves the exports whose signatures zigo does not support
+// to img.skipped.
+func (img *image) skipUnsupported(found map[uint64]bool) {
+	supported := img.exports[:0]
+	for _, e := range img.exports {
+		switch {
+		case !found[e.addr]:
+			img.skipped = append(img.skipped, skipped{e.name, "no debug info for its signature"})
+		case e.unsupported != "":
+			img.skipped = append(img.skipped, skipped{e.name, e.unsupported})
+		default:
+			supported = append(supported, e)
+		}
+	}
+	img.exports = supported
+}
+
+// checkPlatforms skips the exports with adapters whose signatures are
+// different on a platform, such as because a C header defines a struct
+// differently there. Adapters rely on the layouts from one platform's Debug
+// build. Optimized builds can leave out parameters, so it ignores functions
+// that seem to have another number of them. They can also use the code of
+// another function, with another signature, if it is the same.
+func checkPlatforms(exports []export, skips []skipped, images map[string]*image) ([]export, []skipped) {
+	var same []export
+	for _, e := range exports {
+		reason := ""
+		for _, t := range targets {
+			other, ok := images[t.goarch].signatures[e.name]
+			if e.adapter() == noAdapter || !ok || other.debugName != e.name {
+				continue
+			}
+			switch {
+			case other.unsupported != "":
+				reason = fmt.Sprintf("on %s, %s", t.goarch, other.unsupported)
+			case len(other.params) == len(e.params) && (other.result == nil) == (e.result == nil) && other.shape() != e.shape():
+				reason = fmt.Sprintf("its parameters or result are different on %s", t.goarch)
+			}
+		}
+		if reason != "" {
+			skips = append(skips, skipped{e.name, reason})
+		} else {
+			same = append(same, e)
+		}
+	}
+	slices.SortFunc(skips, func(a, b skipped) int { return strings.Compare(a.name, b.name) })
+	return same, skips
+}
+
+// origin returns the entry with entry's name and type. If the compiler also
+// inlined a function, those of the function and its parameters are shared by
+// all its copies, in other entries.
+func origin(d *dwarf.Data, entry *dwarf.Entry) (*dwarf.Entry, error) {
+	for range maxByValueNesting {
+		off, ok := entry.Val(dwarf.AttrAbstractOrigin).(dwarf.Offset)
+		if !ok {
+			return entry, nil
+		}
+		r := d.Reader()
+		r.Seek(off)
+		next, err := r.Next()
+		if err != nil {
+			return nil, err
+		}
+		if next == nil {
+			break
+		}
+		entry = next
+	}
+	return nil, errors.New("its debug info is malformed")
+}
+
+func readSignature(d *dwarf.Data, r *dwarf.Reader, entry *dwarf.Entry, e *export) error {
+	children := entry.Children
+	entry, err := origin(d, entry)
+	if err != nil {
+		return err
+	}
+	e.debugName, _ = entry.Val(dwarf.AttrName).(string)
+	if off, ok := entry.Val(dwarf.AttrType).(dwarf.Offset); ok {
+		t, err := d.Type(off)
+		if err != nil {
+			return err
+		}
+		if _, void := t.(*dwarf.VoidType); !void && t.Size() != 0 {
+			gt, err := valueType(d, off)
+			if err != nil {
+				return fmt.Errorf("result: %w", err)
+			}
+			if gt.kind == kindString || gt.kind == kindSlice {
+				return fmt.Errorf("result: returning %s is not supported; fill a zigo.Slice parameter instead", gt.name)
+			}
+			e.result = &gt
+		}
+	}
+	if !children {
+		return nil
+	}
+	for {
+		child, err := r.Next()
+		if err != nil {
+			return err
+		}
+		if child == nil || child.Tag == 0 {
+			break
+		}
+		if child.Tag != dwarf.TagFormalParameter {
+			if child.Children {
+				r.SkipChildren()
+			}
+			continue
+		}
+		if child, err = origin(d, child); err != nil {
+			return err
+		}
+		name, _ := child.Val(dwarf.AttrName).(string)
+		off, ok := child.Val(dwarf.AttrType).(dwarf.Offset)
+		if !ok {
+			return fmt.Errorf("parameter %s: no type in debug info", name)
+		}
+		gt, err := valueType(d, off)
+		if err != nil {
+			return fmt.Errorf("parameter %s: %w", name, err)
+		}
+		e.params = append(e.params, param{name: name, typ: gt})
+	}
+	return nil
+}
+
+// mapType maps a scalar Zig type to how it crosses to Go. valueType also
+// handles structs.
+func mapType(t dwarf.Type) (goType, error) {
+	switch t := t.(type) {
+	case *dwarf.BoolType:
+		return goType{kind: kindBool, name: "bool", size: 1}, nil
+	case *dwarf.UintType:
+		return intType(t.Name, t.ByteSize, false)
+	case *dwarf.IntType:
+		return intType(t.Name, t.ByteSize, true)
+	case *dwarf.EnumType:
+		// C enums, such as error codes, often have negative values.
+		signed := false
+		for _, v := range t.Val {
+			signed = signed || v.Val < 0
+		}
+		return intType(t.EnumName, t.ByteSize, signed)
+	case *dwarf.CharType:
+		return intType(t.Name, t.ByteSize, true)
+	case *dwarf.UcharType:
+		return intType(t.Name, t.ByteSize, false)
+	case *dwarf.PtrType:
+		if elem, ok := elemType(t.Type); ok {
+			return goType{kind: kindPointer, name: "*" + elem, size: 8}, nil
+		}
+		return goType{kind: kindPointer, name: "unsafe.Pointer", size: 8}, nil
+	case *dwarf.TypedefType:
+		// A C typedef, such as int64_t, or how Zig names optional pointers,
+		// ?*T.
+		gt, err := mapType(t.Type)
+		if err != nil {
+			return goType{}, fmt.Errorf("type %s: %w", t.Name, err)
+		}
+		return gt, nil
+	case *dwarf.QualType:
+		return mapType(t.Type) // const or volatile.
+	case *dwarf.FloatType:
+		if t.ByteSize == 4 || t.ByteSize == 8 {
+			return goType{kind: kindFloat, name: fmt.Sprintf("float%d", 8*t.ByteSize), size: t.ByteSize}, nil
+		}
+		return goType{}, fmt.Errorf("floating-point %s of %d bytes is not supported; pass it through a pointer", t.Name, t.ByteSize)
+	}
+	return goType{}, fmt.Errorf("type %s is not supported; pass a pointer", t)
+}
+
+func intType(name string, size int64, signed bool) (goType, error) {
+	if size != 1 && size != 2 && size != 4 && size != 8 {
+		return goType{}, fmt.Errorf("integer type %s of %d bytes is not supported", name, size)
+	}
+	switch {
+	case name == "usize":
+		return goType{kind: kindInt, name: "uint", size: size}, nil
+	case name == "isize":
+		return goType{kind: kindInt, name: "int", size: size}, nil
+	case signed:
+		return goType{kind: kindInt, name: fmt.Sprintf("int%d", 8*size), size: size}, nil
+	}
+	return goType{kind: kindInt, name: fmt.Sprintf("uint%d", 8*size), size: size}, nil
+}
+
+// elemType returns the Go type for elements a pointer points to, when it is
+// a plain integer, bool or float.
+func elemType(t dwarf.Type) (string, bool) {
+	switch t := t.(type) {
+	case *dwarf.BoolType:
+		return "bool", true
+	case *dwarf.UintType, *dwarf.IntType:
+		gt, err := mapType(t)
+		return gt.name, err == nil
+	case *dwarf.TypedefType:
+		return elemType(t.Type)
+	case *dwarf.FloatType:
+		switch t.ByteSize {
+		case 4:
+			return "float32", true
+		case 8:
+			return "float64", true
+		}
+	}
+	return "", false
+}
+
+// isZigoSlice reports whether t is zigo.String or a zigo.Slice(T).
+func isZigoSlice(t *dwarf.StructType) bool {
+	name, ok := strings.CutPrefix(t.StructName, "zigo.")
+	return ok && (name == "String" || strings.HasPrefix(name, "Slice("))
+}
+
+// sliceType maps zigo.String and zigo.Slice(T): extern structs of a pointer
+// and a usize length, passed in two registers.
+func sliceType(t *dwarf.StructType) (goType, error) {
+	name := strings.TrimPrefix(t.StructName, "zigo.")
+	isString := name == "String"
+	if len(t.Field) != 2 || t.Field[0].Name != "ptr" || t.Field[1].Name != "len" || t.ByteSize != 16 {
+		return goType{}, fmt.Errorf("struct %s is not zigo's %s", t.StructName, name)
+	}
+	if isString {
+		return goType{kind: kindString, name: "string"}, nil
+	}
+	p, ok := t.Field[0].Type.(*dwarf.PtrType)
+	if !ok {
+		return goType{}, fmt.Errorf("struct %s is not zigo's Slice", t.StructName)
+	}
+	elem, ok := elemType(p.Type)
+	if !ok {
+		return goType{}, fmt.Errorf("%s: only slices of integers, bools and floats are supported", t.StructName)
+	}
+	if elem == "uint8" {
+		elem = "byte"
+	}
+	return goType{kind: kindSlice, name: "[]" + elem}, nil
+}
