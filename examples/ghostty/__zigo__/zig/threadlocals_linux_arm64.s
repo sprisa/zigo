@@ -37,6 +37,7 @@ TEXT ·ccallThreadLocals(SB), NOSPLIT|NOFRAME, $0-88
 	MOVD	R10, const_panicResumePC(R22)
 	MOVD	R30, const_panicGoLR(R22)
 	MOVD	R29, const_panicGoFP(R22)
+	MOVD	g, const_panicGoG(R22)
 	MOVD	fn+0(FP), R9
 	MOVD	a0+8(FP), R0
 	MOVD	a1+16(FP), R1
@@ -105,6 +106,7 @@ TEXT ·ccallThreadLocalsUnblocked(SB), NOSPLIT|NOFRAME, $0-88
 	MOVD	R10, const_panicResumePC(R22)
 	MOVD	R30, const_panicGoLR(R22)
 	MOVD	R29, const_panicGoFP(R22)
+	MOVD	g, const_panicGoG(R22)
 	MOVD	fn+0(FP), R9
 	MOVD	a0+8(FP), R0
 	MOVD	a1+16(FP), R1

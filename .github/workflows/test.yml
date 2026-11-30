@@ -76,7 +76,7 @@ jobs:
         run: go test -count=1 -tags parity -ldflags="-X github.com/sprisa/zigo/sqlite.driverName=zigo" ./parity
 
   macos:
-    name: macOS (unsupported platform stubs)
+    name: macOS arm64
     runs-on: macos-latest
     timeout-minutes: 20
     steps:
@@ -86,5 +86,13 @@ jobs:
           go-version-file: go.mod
       - name: Vet
         run: go vet ./... && cd sqlite && go vet ./...
-      - name: Test
-        run: go test -short -count=1 ./... && cd sqlite && go test -count=1 ./...
+      # -short leaves out building the examples again, which Linux checks.
+      - name: Test without cgo
+        run: CGO_ENABLED=0 go test -short -count=1 ./... && cd sqlite && CGO_ENABLED=0 go test -count=1 ./...
+      - name: Test with the race detector
+        run: go test -race -count=1 ./zig/... ./examples/... && cd sqlite && go test -race -count=1 ./...
+      - name: Test amd64 with Rosetta
+        run: |
+          softwareupdate --install-rosetta --agree-to-license || true
+          GOARCH=amd64 CGO_ENABLED=0 go test -short -count=1 ./zig/... ./examples/...
+          cd sqlite && GOARCH=amd64 CGO_ENABLED=0 go test -count=1 ./...

@@ -138,7 +138,13 @@ func BoundedVector(a uint32, b uint32) uint32 {
 
 // MaybeAtomicAdd calls the Zig function maybe_atomic_add.
 func MaybeAtomicAdd(p *uint64, v uint64) uint64 {
-	// Regular path: on arm64, it loops.
+	// Fast path where zigo proved it bounded, and regular path elsewhere: on
+	// linux/arm64, it loops.
+	if __zigo__.Fast_maybe_atomic_add {
+		zigoR := zigoLib.Fast2(__zigo__.Fn_maybe_atomic_add, zig.Ptr(unsafe.Pointer(p)), uintptr(v))
+		runtime.KeepAlive(p)
+		return uint64(zigoR)
+	}
 	zigoR := zigoLib.Call2(__zigo__.Fn_maybe_atomic_add, zig.Ptr(unsafe.Pointer(p)), uintptr(v))
 	runtime.KeepAlive(p)
 	return uint64(zigoR)
@@ -146,8 +152,8 @@ func MaybeAtomicAdd(p *uint64, v uint64) uint64 {
 
 // MaybeFixedCopy calls the Zig function maybe_fixed_copy.
 func MaybeFixedCopy(dst unsafe.Pointer, src unsafe.Pointer) {
-	// Regular path: on amd64, it calls compiler_rt.memmove.memmoveFast, which
-	// is unbounded: it loops.
+	// Regular path: on linux/amd64, it calls compiler_rt.memmove.memmoveFast,
+	// which is unbounded: it loops.
 	zigoLib.Call2(__zigo__.Fn_maybe_fixed_copy, zig.Ptr(dst), zig.Ptr(src))
 	runtime.KeepAlive(dst)
 	runtime.KeepAlive(src)
@@ -155,35 +161,35 @@ func MaybeFixedCopy(dst unsafe.Pointer, src unsafe.Pointer) {
 
 // UnboundedCallTree calls the Zig function unbounded_call_tree.
 func UnboundedCallTree(x uint64) uint64 {
-	// Regular path: on amd64, it calls fastmode.CallTree(4).run, which is
-	// unbounded: it calls fastmode.CallTree(3).run, which is unbounded: it can
-	// run more than 2000 instructions.
+	// Regular path: on linux/amd64, it calls fastmode.CallTree(4).run, which
+	// is unbounded: it calls fastmode.CallTree(3).run, which is unbounded: it
+	// can run more than 2000 instructions.
 	return uint64(zigoLib.Call1(__zigo__.Fn_unbounded_call_tree, uintptr(x)))
 }
 
 // UnboundedCallsLoop calls the Zig function unbounded_calls_loop.
 func UnboundedCallsLoop(n uint64) uint64 {
-	// Regular path: on amd64, it calls fastmode.loopHelper, which is
+	// Regular path: on linux/amd64, it calls fastmode.loopHelper, which is
 	// unbounded: it loops.
 	return uint64(zigoLib.Call1(__zigo__.Fn_unbounded_calls_loop, uintptr(n)))
 }
 
 // UnboundedCasSpin calls the Zig function unbounded_cas_spin.
 func UnboundedCasSpin(p *uint64, v uint64) {
-	// Regular path: on amd64, it loops.
+	// Regular path: on linux/amd64, it loops.
 	zigoLib.Call2(__zigo__.Fn_unbounded_cas_spin, zig.Ptr(unsafe.Pointer(p)), uintptr(v))
 	runtime.KeepAlive(p)
 }
 
 // UnboundedCountLoop calls the Zig function unbounded_count_loop.
 func UnboundedCountLoop(n uint64) uint64 {
-	// Regular path: on amd64, it loops.
+	// Regular path: on linux/amd64, it loops.
 	return uint64(zigoLib.Call1(__zigo__.Fn_unbounded_count_loop, uintptr(n)))
 }
 
 // UnboundedFnPointer calls the Zig function unbounded_fn_pointer.
 func UnboundedFnPointer(f unsafe.Pointer, x uint64) uint64 {
-	// Regular path: on amd64, it jumps through a register or memory.
+	// Regular path: on linux/amd64, it jumps through a register or memory.
 	zigoR := zigoLib.Call2(__zigo__.Fn_unbounded_fn_pointer, zig.Ptr(f), uintptr(x))
 	runtime.KeepAlive(f)
 	return uint64(zigoR)
@@ -191,19 +197,19 @@ func UnboundedFnPointer(f unsafe.Pointer, x uint64) uint64 {
 
 // UnboundedFunctionTable calls the Zig function unbounded_function_table.
 func UnboundedFunctionTable(i uint, x uint64) uint64 {
-	// Regular path: on amd64, it jumps through a register or memory.
+	// Regular path: on linux/amd64, it jumps through a register or memory.
 	return uint64(zigoLib.Call2(__zigo__.Fn_unbounded_function_table, uintptr(i), uintptr(x)))
 }
 
 // UnboundedFutexLock calls the Zig function unbounded_futex_lock.
 func UnboundedFutexLock() uint64 {
-	// Regular path: on amd64, it makes a system call.
+	// Regular path: on linux/amd64, it makes a system call.
 	return uint64(zigoLib.Call0(__zigo__.Fn_unbounded_futex_lock))
 }
 
 // UnboundedInterpreter calls the Zig function unbounded_interpreter.
 func UnboundedInterpreter(program []byte) uint64 {
-	// Regular path: on amd64, it loops.
+	// Regular path: on linux/amd64, it loops.
 	zigoR := zigoLib.Call2(__zigo__.Fn_unbounded_interpreter, zig.Ptr(unsafe.Pointer(unsafe.SliceData(program))), uintptr(len(program)))
 	runtime.KeepAlive(program)
 	return uint64(zigoR)
@@ -211,8 +217,8 @@ func UnboundedInterpreter(program []byte) uint64 {
 
 // UnboundedMemcpy calls the Zig function unbounded_memcpy.
 func UnboundedMemcpy(dst []byte, src []byte) {
-	// Regular path: on amd64, it calls compiler_rt.memcpy.memcpyFast, which is
-	// unbounded: it loops.
+	// Regular path: on linux/amd64, it calls compiler_rt.memcpy.memcpyFast,
+	// which is unbounded: it loops.
 	zigoLib.Call4(__zigo__.Fn_unbounded_memcpy, zig.Ptr(unsafe.Pointer(unsafe.SliceData(dst))), uintptr(len(dst)), zig.Ptr(unsafe.Pointer(unsafe.SliceData(src))), uintptr(len(src)))
 	runtime.KeepAlive(dst)
 	runtime.KeepAlive(src)
@@ -220,7 +226,7 @@ func UnboundedMemcpy(dst []byte, src []byte) {
 
 // UnboundedMemset calls the Zig function unbounded_memset.
 func UnboundedMemset(dst []byte, v uint8) {
-	// Regular path: on amd64, it calls compiler_rt.fastMemset, which is
+	// Regular path: on linux/amd64, it calls compiler_rt.fastMemset, which is
 	// unbounded: it loops.
 	zigoLib.Call3(__zigo__.Fn_unbounded_memset, zig.Ptr(unsafe.Pointer(unsafe.SliceData(dst))), uintptr(len(dst)), uintptr(v))
 	runtime.KeepAlive(dst)
@@ -228,29 +234,29 @@ func UnboundedMemset(dst []byte, v uint8) {
 
 // UnboundedMutualRecursion calls the Zig function unbounded_mutual_recursion.
 func UnboundedMutualRecursion(n uint64) bool {
-	// Regular path: on amd64, it calls fastmode.isEven, which is unbounded: it
-	// calls fastmode.isOdd, which is unbounded: it recurses through
-	// fastmode.isEven.
+	// Regular path: on linux/amd64, it calls fastmode.isEven, which is
+	// unbounded: it calls fastmode.isOdd, which is unbounded: it recurses
+	// through fastmode.isEven.
 	return uint8(zigoLib.Call1(__zigo__.Fn_unbounded_mutual_recursion, uintptr(n))) != 0
 }
 
 // UnboundedNoreturnLoop calls the Zig function unbounded_noreturn_loop.
 func UnboundedNoreturnLoop(spin bool) uint64 {
-	// Regular path: on amd64, it calls fastmode.spinForever, which is
+	// Regular path: on linux/amd64, it calls fastmode.spinForever, which is
 	// unbounded: it loops.
 	return uint64(zigoLib.Call1(__zigo__.Fn_unbounded_noreturn_loop, zig.Bool(spin)))
 }
 
 // UnboundedPageAllocator calls the Zig function unbounded_page_allocator.
 func UnboundedPageAllocator(size uint) uint64 {
-	// Regular path: on amd64, it makes a system call.
+	// Regular path: on linux/amd64, it makes a system call.
 	return uint64(zigoLib.Call1(__zigo__.Fn_unbounded_page_allocator, uintptr(size)))
 }
 
 // UnboundedRecursion calls the Zig function unbounded_recursion.
 func UnboundedRecursion(head unsafe.Pointer) uint64 {
-	// Regular path: on amd64, it calls fastmode.listSum, which is unbounded:
-	// it loops.
+	// Regular path: on linux/amd64, it calls fastmode.listSum, which is
+	// unbounded: it loops.
 	zigoR := zigoLib.Call1(__zigo__.Fn_unbounded_recursion, zig.Ptr(head))
 	runtime.KeepAlive(head)
 	return uint64(zigoR)
@@ -258,13 +264,13 @@ func UnboundedRecursion(head unsafe.Pointer) uint64 {
 
 // UnboundedSleep calls the Zig function unbounded_sleep.
 func UnboundedSleep(ns uint64) {
-	// Regular path: on amd64, it makes a system call.
+	// Regular path: on linux/amd64, it makes a system call.
 	zigoLib.Call1(__zigo__.Fn_unbounded_sleep, uintptr(ns))
 }
 
 // UnboundedSpinUntil calls the Zig function unbounded_spin_until.
 func UnboundedSpinUntil(p *uint64) uint64 {
-	// Regular path: on amd64, it loops.
+	// Regular path: on linux/amd64, it loops.
 	zigoR := zigoLib.Call1(__zigo__.Fn_unbounded_spin_until, zig.Ptr(unsafe.Pointer(p)))
 	runtime.KeepAlive(p)
 	return uint64(zigoR)
@@ -272,7 +278,7 @@ func UnboundedSpinUntil(p *uint64) uint64 {
 
 // UnboundedStateMachine calls the Zig function unbounded_state_machine.
 func UnboundedStateMachine(program *uint8) uint64 {
-	// Regular path: on amd64, it jumps through a register or memory.
+	// Regular path: on linux/amd64, it jumps through a register or memory.
 	zigoR := zigoLib.Call1(__zigo__.Fn_unbounded_state_machine, zig.Ptr(unsafe.Pointer(program)))
 	runtime.KeepAlive(program)
 	return uint64(zigoR)
@@ -280,7 +286,7 @@ func UnboundedStateMachine(program *uint8) uint64 {
 
 // UnboundedStrlen calls the Zig function unbounded_strlen.
 func UnboundedStrlen(s *uint8) uint {
-	// Regular path: on amd64, it loops.
+	// Regular path: on linux/amd64, it loops.
 	zigoR := zigoLib.Call1(__zigo__.Fn_unbounded_strlen, zig.Ptr(unsafe.Pointer(s)))
 	runtime.KeepAlive(s)
 	return uint(zigoR)
@@ -288,7 +294,7 @@ func UnboundedStrlen(s *uint8) uint {
 
 // UnboundedSumSlice calls the Zig function unbounded_sum_slice.
 func UnboundedSumSlice(values []uint32) uint64 {
-	// Regular path: on amd64, it loops.
+	// Regular path: on linux/amd64, it loops.
 	zigoR := zigoLib.Call2(__zigo__.Fn_unbounded_sum_slice, zig.Ptr(unsafe.Pointer(unsafe.SliceData(values))), uintptr(len(values)))
 	runtime.KeepAlive(values)
 	return uint64(zigoR)
@@ -296,25 +302,25 @@ func UnboundedSumSlice(values []uint32) uint64 {
 
 // UnboundedSwitchCase calls the Zig function unbounded_switch_case.
 func UnboundedSwitchCase(x uint32, a uint64) uint64 {
-	// Regular path: on amd64, it calls fastmode.loopHelper, which is
+	// Regular path: on linux/amd64, it calls fastmode.loopHelper, which is
 	// unbounded: it loops.
 	return uint64(zigoLib.Call2(__zigo__.Fn_unbounded_switch_case, uintptr(x), uintptr(a)))
 }
 
 // UnboundedSwitchSyscall calls the Zig function unbounded_switch_syscall.
 func UnboundedSwitchSyscall(x uint32, a uint64) uint64 {
-	// Regular path: on amd64, it makes a system call.
+	// Regular path: on linux/amd64, it makes a system call.
 	return uint64(zigoLib.Call2(__zigo__.Fn_unbounded_switch_syscall, uintptr(x), uintptr(a)))
 }
 
 // UnboundedSyscall calls the Zig function unbounded_syscall.
 func UnboundedSyscall() uint64 {
-	// Regular path: on amd64, it makes a system call.
+	// Regular path: on linux/amd64, it makes a system call.
 	return uint64(zigoLib.Call0(__zigo__.Fn_unbounded_syscall))
 }
 
 // UnboundedTailCallsLoop calls the Zig function unbounded_tail_calls_loop.
 func UnboundedTailCallsLoop(n uint64) uint64 {
-	// Regular path: on amd64, it loops.
+	// Regular path: on linux/amd64, it loops.
 	return uint64(zigoLib.Call1(__zigo__.Fn_unbounded_tail_calls_loop, uintptr(n)))
 }

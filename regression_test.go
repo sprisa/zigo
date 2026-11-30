@@ -42,12 +42,12 @@ func TestBasicImage(t *testing.T) {
 	}
 
 	for _, tg := range targets {
-		img := lib.images[tg.goarch]
+		img := lib.images[tg.String()]
 
 		// The ELF header records offsets that depend on the build
 		// directory's path, so it is cleared for reproducible images.
 		if strings.HasPrefix(string(img.data), "\x7fELF") {
-			t.Errorf("%s: the image starts with an ELF header", tg.goarch)
+			t.Errorf("%s: the image starts with an ELF header", tg)
 		}
 
 		// An export has two names at one address; the function table once
@@ -59,7 +59,7 @@ func TestBasicImage(t *testing.T) {
 		for _, name := range []string{"lookup", "lookup_fast", "add"} {
 			if names[name] || !names["basic."+name] {
 				t.Errorf("%s: function table has %s=%v and basic.%s=%v; want only the qualified name",
-					tg.goarch, name, names[name], name, names["basic."+name])
+					tg, name, names[name], name, names["basic."+name])
 			}
 		}
 
@@ -72,7 +72,7 @@ func TestBasicImage(t *testing.T) {
 			}
 			for _, l := range img.lines {
 				if l.addr >= f.start && l.addr < f.end && img.files[l.file] != "basic.zig" {
-					t.Errorf("%s: %s has a line in %s:%d at %#x", tg.goarch, f.name, img.files[l.file], l.line, l.addr)
+					t.Errorf("%s: %s has a line in %s:%d at %#x", tg, f.name, img.files[l.file], l.line, l.addr)
 				}
 			}
 		}

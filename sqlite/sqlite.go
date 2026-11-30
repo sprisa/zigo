@@ -28,7 +28,7 @@
 //
 // # Platforms
 //
-// It runs on linux/amd64 and linux/arm64. Elsewhere, opening a database
+// It runs on Linux and macOS, on amd64 and arm64. Elsewhere, opening a database
 // returns ErrUnsupported.
 package sqlite
 

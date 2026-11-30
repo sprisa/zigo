@@ -16,43 +16,51 @@ var data string
 // Image is the Zig library for this platform.
 var Image = &zig.Image{
 	Data:       data,
-	RelocsAt:   80043,
-	SymbolsAt:  80066,
-	MemSize:    176372,
+	RelocsAt:   80335,
+	ImportsAt:  80358,
+	SymbolsAt:  80359,
+	MemSize:    176628,
 	AuxvOffset: -1,
-	LibcInit:   30864,
-	ThreadInit: 31152,
+	LibcInit:   30992,
+	ThreadInit: 31280,
 	Segments: []zig.Segment{
-		{Start: 0, End: 12664, Data: 0, Size: 12664, Writable: false, Executable: false},
-		{Start: 16768, End: 83675, Data: 12664, Size: 66907, Writable: false, Executable: true},
-		{Start: 87776, End: 176372, Data: 79571, Size: 472, Writable: true, Executable: false},
+		{Start: 0, End: 12732, Data: 0, Size: 12732, Writable: false, Executable: false},
+		{Start: 16832, End: 83963, Data: 12732, Size: 67131, Writable: false, Executable: true},
+		{Start: 88064, End: 176628, Data: 79863, Size: 472, Writable: true, Executable: false},
 	},
 }
 
 // Offsets of the exported functions in the image.
 const (
-	Fn_abort_in_qsort    = 29808
-	Fn_call_abort        = 29968
-	Fn_call_assert       = 29888
-	Fn_call_exit         = 29952
-	Fn_call_raise        = 29936
-	Fn_check_memcmp      = 24592
-	Fn_check_strings     = 21344
-	Fn_churn             = 26528
-	Fn_close_file        = 30192
-	Fn_constructor_ran   = 30832
-	Fn_count_locked      = 30368
-	Fn_env               = 30720
-	Fn_format            = 30784
-	Fn_keep_errno        = 30512
-	Fn_malloc_limits     = 26208
-	Fn_open_errno        = 30640
-	Fn_open_file         = 30336
-	Fn_parse             = 30688
-	Fn_search_matches    = 20976
-	Fn_start_thread      = 30128
-	Fn_stress_malloc     = 26640
-	Fn_thread_id_matches = 29984
-	Fn_thread_specific   = 30032
-	Fn_write_lines       = 30240
+	Fn_abort_in_qsort    = 29904
+	Fn_call_abort        = 30064
+	Fn_call_assert       = 29984
+	Fn_call_exit         = 30048
+	Fn_call_raise        = 30032
+	Fn_check_memcmp      = 24672
+	Fn_check_strings     = 21408
+	Fn_churn             = 26624
+	Fn_close_file        = 30320
+	Fn_constructor_ran   = 30960
+	Fn_count_locked      = 30496
+	Fn_enosys            = 30080
+	Fn_env               = 30848
+	Fn_format            = 30912
+	Fn_keep_errno        = 30640
+	Fn_malloc_limits     = 26304
+	Fn_open_errno        = 30768
+	Fn_open_file         = 30464
+	Fn_parse             = 30816
+	Fn_search_matches    = 21040
+	Fn_start_thread      = 30256
+	Fn_stress_malloc     = 26736
+	Fn_thread_id_matches = 30096
+	Fn_thread_specific   = 30144
+	Fn_write_lines       = 30368
+)
+
+// Whether this platform uses the fast path, for functions that only some do.
+const (
+	Fast_start_thread      = false
+	Fast_thread_id_matches = false
 )

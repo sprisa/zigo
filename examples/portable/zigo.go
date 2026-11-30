@@ -17,9 +17,9 @@ type Panic = zig.Panic
 
 // CallAbort calls the Zig function call_abort.
 func CallAbort() {
-	// Regular path: on amd64, it calls support.abort, which is unbounded: it
-	// calls support.raisePanic__func_40, which is unbounded: it calls
-	// fmt.bufPrint__func_41, which is unbounded: it loops.
+	// Regular path: on linux/amd64, it calls support.abort, which is
+	// unbounded: it calls support.raisePanic__func_40, which is unbounded: it
+	// calls fmt.bufPrint__func_41, which is unbounded: it loops.
 	zigoLib.Call0(__zigo__.Fn_call_abort)
 }
 
@@ -31,13 +31,13 @@ func Divide(a uint64, b uint64) uint64 {
 
 // KeepLibcState calls the Zig function keep_libc_state.
 func KeepLibcState(value int32) bool {
-	// Regular path: on amd64, it loops.
+	// Regular path: on linux/amd64, it loops.
 	return uint8(zigoLib.Call1(__zigo__.Fn_keep_libc_state, uintptr(value))) != 0
 }
 
 // UseStack calls the Zig function use_stack.
 func UseStack(kib uint32) uint32 {
-	// Regular path: on amd64, it calls portable.recurse, which is unbounded:
-	// it recurses through portable.recurse.
+	// Regular path: on linux/amd64, it calls portable.recurse, which is
+	// unbounded: it recurses through portable.recurse.
 	return uint32(zigoLib.Call1(__zigo__.Fn_use_stack, uintptr(kib)))
 }

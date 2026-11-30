@@ -64,10 +64,11 @@ func (l layout) constants() []layoutConst {
 		{"panicResumePC", 32, ""},
 		{"panicGoLR", 40, ""},
 		{"panicGoFP", 48, ""},
-		{"panicMessageLen", 56, "What zigo.zig reports."},
-		{"panicTraceLen", 64, ""},
-		{"panicTrace", 72, ""},
-		{"panicMessage", 328, ""},
+		{"panicGoG", 56, ""},
+		{"panicMessageLen", 64, "What zigo.zig reports."},
+		{"panicTraceLen", 72, ""},
+		{"panicTrace", 80, ""},
+		{"panicMessage", 336, ""},
 		{"callThreadPointer", 1600, "What the call routine saves during calls that change the thread pointer."},
 		{"callSignalMask", 1608, ""},
 		{"callAllSignals", 1616, ""},
@@ -108,7 +109,7 @@ func (l layout) goSource(header string) ([]byte, error) {
 	s.blank()
 	return s.print("zig", func() []ast.Decl {
 		doc := s.comment(wrapComment("The layout of a Zig stack's slot, which the library's image depends on: " +
-			"see stack_linux.go. The assembly uses these through go_asm.h.")...)
+			"see stack_native.go. The assembly uses these through go_asm.h.")...)
 		var names, docs []string
 		var values []ast.Expr
 		for _, c := range l.constants() {

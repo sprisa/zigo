@@ -7,7 +7,12 @@ extern fn abort() noreturn;
 extern fn malloc(size: usize) ?[*]u8;
 extern fn free(ptr: ?*anyopaque) void;
 extern fn usleep(usec: c_uint) c_int;
-extern fn __errno_location() *c_int;
+extern fn sched_yield() c_int;
+const on_linux = @import("builtin").os.tag == .linux;
+/// Where errno is. This does not use std.c, which needs -lc.
+const errno = @extern(*const fn () callconv(.c) *c_int, .{
+    .name = if (on_linux) "__errno_location" else "__error",
+});
 
 /// Uses at least kib KiB of stack, and returns how many KiB apart the
 /// outermost and innermost frames are.
@@ -35,8 +40,10 @@ export fn keep_libc_state(value: c_int) bool {
     defer free(p);
     @memset(p[0..100], @truncate(@as(c_uint, @bitCast(value))));
     for (0..20) |_| {
-        __errno_location().* = value;
-        if (usleep(10) == 0 and __errno_location().* != value) return false;
+        errno().* = value;
+        // On macOS, usleep sets errno even when it succeeds.
+        const ok = if (on_linux) usleep(10) == 0 else sched_yield() == 0;
+        if (ok and errno().* != value) return false;
     }
     return std.mem.allEqual(u8, p[0..100], @truncate(@as(c_uint, @bitCast(value))));
 }

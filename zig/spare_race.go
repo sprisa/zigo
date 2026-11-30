@@ -1,0 +1,24 @@
+//go:build (linux || darwin) && (amd64 || arm64) && race
+
+package zig
+
+import "sync/atomic"
+
+// spareStack is the same as in spare_native.go, for the race detector. It
+// does not know that pinning makes that safe, or that it puts what one
+// goroutine does with a stack before what the next does, but it does know
+// that atomic operations do.
+type spareStack struct {
+	s atomic.Pointer[stack]
+}
+
+func (spare *spareStack) take(p *stackPool) *stack {
+	s := spare.s.Load()
+	if s == nil || s.pool != p {
+		return nil
+	}
+	spare.s.Store(nil)
+	return s
+}
+
+func (spare *spareStack) swap(s *stack) *stack { return spare.s.Swap(s) }

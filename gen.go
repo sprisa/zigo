@@ -234,17 +234,18 @@ func setPos(e ast.Expr, pos token.Pos) {
 	}
 }
 
-// platformSource is the Go file for one platform's image.
-// relocsAt and symbolsAt are where the tables start in its data file.
-func platformSource(zigVersion, importPath, lib, goarch string, img *image, exports []export, relocsAt, symbolsAt int) ([]byte, error) {
+// platformSource is the Go file for one platform's image, whose exports have
+// its addresses. all has what every platform has in common. at is where the
+// tables start in its data file.
+func platformSource(zigVersion, importPath, lib string, t target, img *image, exports, all []export, at tableOffsets) ([]byte, error) {
 	s := newSource()
 	s.header(zigVersion, lib)
-	s.comment("go:build linux && " + goarch)
+	s.comment("go:build " + t.goos + " && " + t.goarch)
 	s.blank()
 	return s.print(implDir, func() []ast.Decl {
 		imports := s.importDecl([]string{"_ embed"}, []string{runtimePath(importPath)})
 		s.blank()
-		data := s.varDecl(s.comment("go:embed "+dataFile(goarch)), "data", ident("string"), nil)
+		data := s.varDecl(s.comment("go:embed "+dataFile(t)), "data", ident("string"), nil)
 		s.blank()
 		doc := s.comment("Image is the Zig library for this platform.")
 		imageLit := &ast.CompositeLit{Type: selector("zig", "Image")}
@@ -252,8 +253,9 @@ func platformSource(zigVersion, importPath, lib, goarch string, img *image, expo
 		imageLit.Lbrace = decl.TokPos
 		fields := []ast.Expr{
 			s.field("Data", ident("data")),
-			s.field("RelocsAt", intLit(uint64(relocsAt))),
-			s.field("SymbolsAt", intLit(uint64(symbolsAt))),
+			s.field("RelocsAt", intLit(uint64(at.relocs))),
+			s.field("ImportsAt", intLit(uint64(at.imports))),
+			s.field("SymbolsAt", intLit(uint64(at.symbols))),
 			s.field("MemSize", intLit(img.memSize)),
 			s.field("AuxvOffset", signedLit(img.auxvOffset)),
 		}
@@ -262,15 +264,27 @@ func platformSource(zigVersion, importPath, lib, goarch string, img *image, expo
 				s.field("LibcInit", intLit(img.libcInit)),
 				s.field("ThreadInit", intLit(img.threadInit)))
 		}
-		if t := img.threadLocals; t != nil {
+		if len(img.initializers) > 0 {
+			var elts []ast.Expr
+			for _, addr := range img.initializers {
+				elts = append(elts, intLit(addr))
+			}
+			fields = append(fields, s.field("Initializers", &ast.CompositeLit{Type: typeExpr("[]uint64"), Elts: elts}))
+		}
+		if tl := img.threadLocals; tl != nil {
+			elts := []ast.Expr{
+				&ast.KeyValueExpr{Key: ident("Start"), Value: intLit(tl.start)},
+				&ast.KeyValueExpr{Key: ident("FileSize"), Value: intLit(tl.fileSize)},
+				&ast.KeyValueExpr{Key: ident("MemSize"), Value: intLit(tl.memSize)},
+				&ast.KeyValueExpr{Key: ident("Align"), Value: intLit(tl.align)},
+			}
+			if tl.varsCount > 0 {
+				elts = append(elts,
+					&ast.KeyValueExpr{Key: ident("Vars"), Value: intLit(tl.vars)},
+					&ast.KeyValueExpr{Key: ident("VarsCount"), Value: intLit(tl.varsCount)})
+			}
 			fields = append(fields, s.field("ThreadLocals", &ast.UnaryExpr{Op: token.AND, X: &ast.CompositeLit{
-				Type: selector("zig", "ThreadLocals"),
-				Elts: []ast.Expr{
-					&ast.KeyValueExpr{Key: ident("Start"), Value: intLit(t.start)},
-					&ast.KeyValueExpr{Key: ident("FileSize"), Value: intLit(t.fileSize)},
-					&ast.KeyValueExpr{Key: ident("MemSize"), Value: intLit(t.memSize)},
-					&ast.KeyValueExpr{Key: ident("Align"), Value: intLit(t.align)},
-				},
+				Type: selector("zig", "ThreadLocals"), Elts: elts,
 			}}))
 		}
 		segKey := s.field("Segments", nil)
@@ -298,21 +312,61 @@ func platformSource(zigVersion, importPath, lib, goarch string, img *image, expo
 			offsets = append(offsets, intLit(e.addr))
 		}
 		consts := s.constBlock(s.comment("Offsets of the exported functions in the image."), offsetNames, offsets, nil)
-		return []ast.Decl{imports, data, decl, consts}
+		return s.fastConsts([]ast.Decl{imports, data, decl, consts}, all, t.String())
 	})
 }
 
-// otherSource is the Go file for platforms zigo does not support yet.
-func otherSource(zigVersion, importPath, lib string, exports []export) ([]byte, error) {
+// fastConsts adds constants to decls, if any functions need them, for whether
+// a platform uses the fast path for those that only some platforms do.
+func (s *source) fastConsts(decls []ast.Decl, exports []export, platform string) []ast.Decl {
+	var names []string
+	var values []ast.Expr
+	for _, e := range exports {
+		if e.fastOnSome() {
+			names = append(names, fastName(e))
+			values = append(values, boolLit(e.fastOn[platform]))
+		}
+	}
+	if len(names) == 0 {
+		return decls
+	}
+	s.blank()
+	doc := s.comment("Whether this platform uses the fast path, for functions that only some do.")
+	return append(decls, s.constBlock(doc, names, values, nil))
+}
+
+// buildConstraint is the Go build constraint for some platforms.
+func buildConstraint(list []target) string {
+	var systems []string
+	archs := map[string][]string{}
+	for _, t := range list {
+		if archs[t.goos] == nil {
+			systems = append(systems, t.goos)
+		}
+		archs[t.goos] = append(archs[t.goos], t.goarch)
+	}
+	var terms []string
+	for _, goos := range systems {
+		arch := strings.Join(archs[goos], " || ")
+		if len(archs[goos]) > 1 {
+			arch = "(" + arch + ")"
+		}
+		terms = append(terms, "("+goos+" && "+arch+")")
+	}
+	return strings.Join(terms, " || ")
+}
+
+// otherSource is the Go file for platforms the library was not built for.
+func otherSource(zigVersion, importPath, lib string, built []target, exports []export) ([]byte, error) {
 	s := newSource()
 	s.header(zigVersion, lib)
-	s.comment("go:build !(linux && (amd64 || arm64))")
+	s.comment("go:build !(" + buildConstraint(built) + ")")
 	s.blank()
 	return s.print(implDir, func() []ast.Decl {
 		imports := s.importDecl([]string{runtimePath(importPath)})
 		s.blank()
-		img := s.varDecl(s.comment("Image is nil: zigo does not support this platform yet, and calls panic",
-			"with zig.ErrUnsupported."), "Image", &ast.StarExpr{X: selector("zig", "Image")}, nil)
+		img := s.varDecl(s.comment("Image is nil: the library does not support this platform, and calls",
+			"panic with zig.ErrUnsupported."), "Image", &ast.StarExpr{X: selector("zig", "Image")}, nil)
 		s.blank()
 		var names []string
 		var zeros []ast.Expr
@@ -320,7 +374,7 @@ func otherSource(zigVersion, importPath, lib string, exports []export) ([]byte, 
 			names = append(names, offsetName(e))
 			zeros = append(zeros, intLit(0))
 		}
-		return []ast.Decl{imports, img, s.constBlock(nil, names, zeros, nil)}
+		return s.fastConsts([]ast.Decl{imports, img, s.constBlock(nil, names, zeros, nil)}, exports, "")
 	})
 }
 
@@ -443,43 +497,56 @@ func (s *source) wrapper(e export, trim string) *ast.FuncDecl {
 		fn.Type.Results = &ast.FieldList{List: []*ast.Field{{Type: typeExpr(resultType(*e.result))}}}
 	}
 
-	method := "Call"
-	if e.fast {
-		method = "Fast"
-	}
-	invoke := func(pos token.Pos, args ...ast.Expr) *ast.CallExpr {
-		return callExpr(&ast.SelectorExpr{X: identAt(pos, "zigoLib"), Sel: ident(fmt.Sprintf("%s%d", method, len(args)))},
-			append([]ast.Expr{selector(implDir, offsetName(e))}, args...)...)
+	// call returns the statements that call it with a method, Call or Fast.
+	call := func(method string) []ast.Stmt {
+		invoke := func(pos token.Pos, args ...ast.Expr) *ast.CallExpr {
+			return callExpr(&ast.SelectorExpr{X: identAt(pos, "zigoLib"), Sel: ident(fmt.Sprintf("%s%d", method, len(args)))},
+				append([]ast.Expr{selector(implDir, offsetName(e))}, args...)...)
+		}
+		var list []ast.Stmt
+		switch {
+		case e.adapter() == blockAdapter:
+			return s.blockWrapper(e, names, invoke)
+		case e.result == nil:
+			list = append(list, &ast.ExprStmt{X: invoke(s.nl(), args...)})
+		case len(keep) == 0:
+			list = append(list, &ast.ReturnStmt{Return: s.nl(), Results: []ast.Expr{convertResult(*e.result, invoke(token.NoPos, args...))}})
+		default:
+			list = append(list, &ast.AssignStmt{Lhs: []ast.Expr{identAt(s.nl(), "zigoR")}, Tok: token.DEFINE, Rhs: []ast.Expr{invoke(token.NoPos, args...)}})
+		}
+		for _, k := range keep {
+			pos := s.nl()
+			list = append(list, &ast.ExprStmt{X: callExpr(&ast.SelectorExpr{X: identAt(pos, "runtime"), Sel: ident("KeepAlive")}, ident(k))})
+		}
+		if e.result != nil && len(keep) > 0 {
+			list = append(list, &ast.ReturnStmt{Return: s.nl(), Results: []ast.Expr{convertResult(*e.result, ident("zigoR"))}})
+		}
+		return list
 	}
 	body := &ast.BlockStmt{Lbrace: fn.Type.Func}
 	// Why the call takes the path it does, above the call.
 	switch {
-	case e.fast && e.bounded:
-		s.comment("Fast path: zigo proved it bounded.")
-	case e.fast:
-		s.comment("Fast path, as configured: zigo did not prove it bounded.")
-	case e.unboundedReason != "":
-		s.comment(wrapComment("Regular path: " + e.unboundedReason + ".")...)
-	}
-	switch {
-	case e.adapter() == blockAdapter:
-		body.List = s.blockWrapper(e, names, invoke)
-		body.Rbrace = s.nl()
-		fn.Body = body
-		return fn
-	case e.result == nil:
-		body.List = append(body.List, &ast.ExprStmt{X: invoke(s.nl(), args...)})
-	case len(keep) == 0:
-		body.List = append(body.List, &ast.ReturnStmt{Return: s.nl(), Results: []ast.Expr{convertResult(*e.result, invoke(token.NoPos, args...))}})
+	case e.fastOnSome():
+		s.comment(wrapComment("Fast path where zigo proved it bounded, and regular path elsewhere: " + e.unboundedReason + ".")...)
+		check := &ast.IfStmt{If: s.nl(), Cond: selector(implDir, fastName(e)), Body: &ast.BlockStmt{}}
+		check.Body.List = call("Fast")
+		if e.result == nil {
+			check.Body.List = append(check.Body.List, &ast.ReturnStmt{Return: s.nl()})
+		}
+		check.Body.Rbrace = s.nl()
+		body.List = append([]ast.Stmt{check}, call("Call")...)
+	case e.fast():
+		if e.bounded {
+			s.comment("Fast path: zigo proved it bounded.")
+		} else {
+			s.comment("Fast path, as configured: zigo did not prove it bounded.")
+		}
+		body.List = call("Fast")
 	default:
-		body.List = append(body.List, &ast.AssignStmt{Lhs: []ast.Expr{identAt(s.nl(), "zigoR")}, Tok: token.DEFINE, Rhs: []ast.Expr{invoke(token.NoPos, args...)}})
-	}
-	for _, k := range keep {
-		pos := s.nl()
-		body.List = append(body.List, &ast.ExprStmt{X: callExpr(&ast.SelectorExpr{X: identAt(pos, "runtime"), Sel: ident("KeepAlive")}, ident(k))})
-	}
-	if e.result != nil && len(keep) > 0 {
-		body.List = append(body.List, &ast.ReturnStmt{Return: s.nl(), Results: []ast.Expr{convertResult(*e.result, ident("zigoR"))}})
+		if e.unboundedReason != "" {
+			s.comment(wrapComment("Regular path: " + e.unboundedReason + ".")...)
+		}
+		body.List = call("Call")
 	}
 	body.Rbrace = s.nl()
 	fn.Body = body
@@ -528,7 +595,7 @@ func convertResult(t goType, v ast.Expr) ast.Expr {
 	return callExpr(typeExpr(t.name), v)
 }
 
-func dataFile(goarch string) string { return "zigo_linux_" + goarch + ".zigo" }
+func dataFile(t target) string { return "zigo_" + t.file() + ".zigo" }
 
 // runtimePath is the import path of the library's copy of the runtime, for
 // the package at importPath.
@@ -544,6 +611,10 @@ const errorType = "Error"
 
 // offsetName is the constant in implDir holding an export's offset.
 func offsetName(e export) string { return "Fn_" + e.name }
+
+// fastName is the constant in implDir for whether a platform uses the fast
+// path for an export, if only some platforms do.
+func fastName(e export) string { return "Fast_" + e.name }
 
 // exportedName turns a Zig function name into an exported Go name:
 // walk_tree becomes WalkTree. trim is removed from the front first.

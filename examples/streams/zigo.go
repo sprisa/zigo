@@ -118,7 +118,7 @@ func EchoSize() uint {
 
 // ParserFree calls the Zig function parser_free.
 func ParserFree(p unsafe.Pointer) {
-	// Regular path: on amd64, it calls heap.SmpAllocator.free, which is
+	// Regular path: on linux/amd64, it calls heap.SmpAllocator.free, which is
 	// unbounded: it loops.
 	zigoLib.Call1(__zigo__.Fn_parser_free, zig.Ptr(p))
 	runtime.KeepAlive(p)
@@ -126,7 +126,7 @@ func ParserFree(p unsafe.Pointer) {
 
 // ParserNew calls the Zig function parser_new.
 func ParserNew(text string, out unsafe.Pointer) bool {
-	// Regular path: on amd64, it calls heap.SmpAllocator.free, which is
+	// Regular path: on linux/amd64, it calls heap.SmpAllocator.free, which is
 	// unbounded: it loops.
 	zigoR := zigoLib.Call3(__zigo__.Fn_parser_new, zig.Ptr(unsafe.Pointer(unsafe.StringData(text))), uintptr(len(text)), zig.Ptr(out))
 	runtime.KeepAlive(text)

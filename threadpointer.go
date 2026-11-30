@@ -29,6 +29,58 @@ func checkThreadPointer(img *image, goarch string) error {
 // thread pointer. It decodes all executable code, including what comes
 // between functions, such as assembly without symbol sizes.
 func threadPointerUsers(img *image, goarch string) []string {
+	return img.users(func(code []byte, nextStart func(int) int) []int {
+		return threadPointerUses(code, goarch, nextStart)
+	})
+}
+
+// checkSystemCalls returns an error if a library for macOS makes system calls
+// itself. They can change in any version of macOS, so only libSystem should
+// make them. Zig compiles code that makes Linux's for macOS without an error,
+// but there, they would be other system calls.
+func checkSystemCalls(img *image, goarch string) error {
+	users := img.users(func(code []byte, nextStart func(int) int) []int {
+		return systemCalls(code, goarch, nextStart)
+	})
+	if len(users) > 0 {
+		return fmt.Errorf("the library makes system calls itself, rather than through libSystem, in %s.\n"+
+			"On macOS, use std.c or C functions, not std.os.linux", summarize(users))
+	}
+	return nil
+}
+
+// systemCalls returns the offsets of system call instructions in code. Its
+// parameters are as for threadPointerUses.
+func systemCalls(code []byte, goarch string, nextStart func(int) int) []int {
+	var calls []int
+	switch goarch {
+	case "arm64":
+		for off := 0; off+4 <= len(code); off += 4 {
+			if binary.LittleEndian.Uint32(code[off:])&^0x1fffe0 == 0xd4000001 { // svc
+				calls = append(calls, off)
+			}
+		}
+	case "amd64":
+		for off := 0; off < len(code); {
+			for end := nextStart(off); off < end; {
+				in, err := x86asm.Decode(code[off:end], 64)
+				if err != nil {
+					off++
+					continue
+				}
+				if in.Op == x86asm.SYSCALL || in.Op == x86asm.SYSENTER || in.Op == x86asm.INT && in.Args[0] == x86asm.Imm(0x80) {
+					calls = append(calls, off)
+				}
+				off += in.Len
+			}
+		}
+	}
+	return calls
+}
+
+// users returns the functions with the instructions that find returns. Its
+// arguments and result are as for threadPointerUses.
+func (img *image) users(find func(code []byte, nextStart func(int) int) []int) []string {
 	var users []string
 	for _, s := range img.segments {
 		if !s.executable {
@@ -38,7 +90,13 @@ func threadPointerUsers(img *image, goarch string) []string {
 		if !ok {
 			continue
 		}
-		for _, off := range threadPointerUses(code, goarch, func(off int) int {
+		code = slices.Clone(code)
+		for _, r := range img.dataInCode {
+			if r.start >= s.start && r.start+r.size <= s.start+uint64(len(code)) {
+				clear(code[r.start-s.start:][:r.size])
+			}
+		}
+		for _, off := range find(code, func(off int) int {
 			// Decoding starts again at each function, in case data between
 			// them hid where instructions start.
 			i, _ := slices.BinarySearchFunc(img.functions, s.start+uint64(off)+1,

@@ -2,6 +2,7 @@
 const std = @import("std");
 const zigo = @import("zigo");
 const linux = std.os.linux;
+const on_linux = @import("builtin").os.tag == .linux;
 
 export fn add(a: u64, b: u64) u64 {
     return a +% b;
@@ -145,38 +146,71 @@ export fn spin(iterations: u64) u64 {
     return x;
 }
 
-/// Count the entries below path with raw Linux system calls, or return
-/// -errno.
+/// Reads directories: on Linux, with its system calls, and on macOS, with
+/// libSystem's functions for them. Each returns a negative error number if it
+/// fails.
+const dir = if (on_linux) struct {
+    const Entry = linux.dirent64;
+    const is_dir = linux.DT.DIR;
+    const name_too_long = @intFromEnum(linux.E.NAMETOOLONG);
+
+    fn open(path: [*:0]const u8) isize {
+        return @bitCast(linux.open(path, .{ .DIRECTORY = true, .CLOEXEC = true }, 0));
+    }
+    fn read(fd: i32, buf: []align(8) u8) isize {
+        return @bitCast(linux.getdents64(fd, buf.ptr, @intCast(buf.len)));
+    }
+    fn close(fd: i32) void {
+        _ = linux.close(fd);
+    }
+} else struct {
+    const Entry = std.c.dirent;
+    const is_dir = std.c.DT.DIR;
+    const name_too_long = @intFromEnum(std.c.E.NAMETOOLONG);
+
+    fn open(path: [*:0]const u8) isize {
+        return result(std.c.open(path, .{ .DIRECTORY = true, .CLOEXEC = true }));
+    }
+    fn read(fd: i32, buf: []align(8) u8) isize {
+        var base: i64 = 0;
+        return result(std.c.getdirentries(fd, buf.ptr, buf.len, &base));
+    }
+    fn close(fd: i32) void {
+        _ = std.c.close(fd);
+    }
+    fn result(r: isize) isize {
+        return if (r < 0) -@as(isize, std.c._errno().*) else r;
+    }
+};
+
+/// Count the entries below path, or return -errno.
 export fn count_entries(path: zigo.String) i64 {
     var buf: [4096]u8 = undefined;
-    if (path.len >= buf.len) return -@as(i64, @intFromEnum(linux.E.NAMETOOLONG));
+    if (path.len >= buf.len) return -@as(i64, dir.name_too_long);
     @memcpy(buf[0..path.len], path.slice());
     buf[path.len] = 0;
     return countDir(&buf, path.len);
 }
 
 fn countDir(buf: *[4096]u8, len: usize) i64 {
-    const rc = linux.open(@ptrCast(buf), .{ .DIRECTORY = true, .CLOEXEC = true }, 0);
-    switch (linux.errno(rc)) {
-        .SUCCESS => {},
-        else => |e| return -@as(i64, @intFromEnum(e)),
-    }
-    const fd: linux.fd_t = @intCast(rc);
-    defer _ = linux.close(fd);
+    const opened = dir.open(@ptrCast(buf));
+    if (opened < 0) return opened;
+    const fd: i32 = @intCast(opened);
+    defer dir.close(fd);
     var dents: [8192]u8 align(8) = undefined;
     var total: i64 = 0;
     while (true) {
-        const n = linux.getdents64(fd, &dents, dents.len);
-        if (linux.errno(n) != .SUCCESS) return -@as(i64, @intFromEnum(linux.errno(n)));
+        const n = dir.read(fd, &dents);
+        if (n < 0) return n;
         if (n == 0) return total;
         var off: usize = 0;
         while (off < n) {
-            const entry: *align(1) linux.dirent64 = @ptrCast(&dents[off]);
+            const entry: *align(1) dir.Entry = @ptrCast(&dents[off]);
             off += entry.reclen;
             const name = std.mem.sliceTo(@as([*:0]u8, @ptrCast(&entry.name)), 0);
             if (std.mem.eql(u8, name, ".") or std.mem.eql(u8, name, "..")) continue;
             total += 1;
-            if (entry.type == linux.DT.DIR and len + name.len + 2 <= buf.len) {
+            if (entry.type == dir.is_dir and len + name.len + 2 <= buf.len) {
                 buf[len] = '/';
                 @memcpy(buf[len + 1 ..][0..name.len], name);
                 buf[len + 1 + name.len] = 0;
@@ -189,14 +223,16 @@ fn countDir(buf: *[4096]u8, len: usize) i64 {
 }
 
 /// An auxiliary vector entry, through std's getauxval, which zigo provides.
+/// macOS has none, so there it is always 0.
 export fn auxval(kind: usize) usize {
-    return std.os.linux.getauxval(kind);
+    return if (on_linux) linux.getauxval(kind) else 0;
 }
 
 /// The monotonic clock in nanoseconds, through std, which uses the vDSO
-/// when getauxval reports one.
+/// when getauxval reports one, or on macOS, libSystem.
 export fn monotonic_ns() u64 {
-    var ts: linux.timespec = undefined;
-    if (linux.errno(linux.clock_gettime(.MONOTONIC, &ts)) != .SUCCESS) return 0;
+    var ts: if (on_linux) linux.timespec else std.c.timespec = undefined;
+    const ok = if (on_linux) linux.errno(linux.clock_gettime(.MONOTONIC, &ts)) == .SUCCESS else std.c.clock_gettime(.MONOTONIC, &ts) == 0;
+    if (!ok) return 0;
     return @as(u64, @intCast(ts.sec)) * std.time.ns_per_s + @as(u64, @intCast(ts.nsec));
 }

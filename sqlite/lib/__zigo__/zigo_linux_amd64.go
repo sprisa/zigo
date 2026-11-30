@@ -17,7 +17,8 @@ var data string
 var Image = &zig.Image{
 	Data:       data,
 	RelocsAt:   1759817,
-	SymbolsAt:  1761159,
+	ImportsAt:  1761159,
+	SymbolsAt:  1761160,
 	MemSize:    1854720,
 	AuxvOffset: -1,
 	LibcInit:   1682896,

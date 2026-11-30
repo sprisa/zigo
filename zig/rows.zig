@@ -3,7 +3,8 @@
 //!
 //! Each makes two symbols. One is the function Go calls for a batch of rows.
 //! The other describes the row's type, for the zigo command (rows.go at the
-//! root of its repository). Nothing uses it, so it is not in the image.
+//! root of its repository). Nothing uses it, and it is
+//! hidden, so the linker leaves it out of the image.
 const std = @import("std");
 const layout = @import("layout.zig");
 
@@ -111,7 +112,7 @@ pub fn stream(comptime name: []const u8, comptime Iterator: type, comptime optio
         const schema = R.schema("stream", name, @typeName(Iterator), fails, options).*;
     };
     @export(&S.fill, .{ .name = "zigo_stream_" ++ name });
-    @export(&S.schema, .{ .name = "zigo_schema_stream_" ++ name });
+    @export(&S.schema, .{ .name = "zigo_schema_stream_" ++ name, .visibility = .hidden });
 }
 
 pub fn forEach(comptime name: []const u8, comptime function: anytype, comptime options: Options) void {
@@ -155,7 +156,7 @@ pub fn forEach(comptime name: []const u8, comptime function: anytype, comptime o
         const schema = R.schema("each", name, @typeName(@TypeOf(function)), fails, options).*;
     };
     @export(&S.run, .{ .name = "zigo_each_" ++ name });
-    @export(&S.schema, .{ .name = "zigo_schema_each_" ++ name });
+    @export(&S.schema, .{ .name = "zigo_schema_each_" ++ name, .visibility = .hidden });
 }
 
 fn canFail(comptime T: type) bool {
@@ -312,7 +313,7 @@ fn RowType(comptime what: []const u8, comptime Row: type) type {
             if (options.max_rows == 0) @compileError(what ++ ": max_rows must be at least 1");
             const held = if (has_text) @sizeOf(Row) else 0;
             var text: []const u8 = kind ++ "\x00" ++ name ++ "\x00" ++ source ++ "\x00" ++ @typeName(Row) ++ "\x00" ++
-                std.fmt.comptimePrint("{}\x00{d}\x00{d}\x00{d}\x00", .{ fails, options.max_rows, held, size });
+                std.fmt.comptimePrint("{}\x00{d}\x00{d}\x00{d}\x00{d}\x00", .{ fails, options.max_rows, held, size, fields.len });
             for (fields) |f| text = text ++ f.name ++ "\x00" ++ f.go ++ "\x00" ++ std.fmt.comptimePrint("{d}\x00", .{f.offset});
             return text;
         }
