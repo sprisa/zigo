@@ -68,6 +68,35 @@ The images are committed so that building your package needs only Go, as `go:emb
 
 Each package holds one zigo library. `zigoLib.Available()` reports whether the current platform supports it.
 
+### Zig modules
+
+Zig does not allow relative imports from outside the directory of the library's file. To share code between libraries, make it a module in a `build.zig`, and run zigo in that directory:
+
+```zig
+// build.zig
+const shared = b.createModule(.{ .root_source_file = b.path("shared/shared.zig") });
+const lib = b.createModule(.{
+    .root_source_file = b.path("lib/lib.zig"),
+    .target = b.standardTargetOptions(.{}),
+});
+lib.addImport("shared", shared);
+b.installArtifact(b.addLibrary(.{ .name = "lib", .root_module = lib }));
+```
+
+```go
+//go:generate go run github.com/sprisa/zigo lib/lib.zig
+```
+
+zigo finds the first library or program in the build's steps whose root file is the given one, and adds the modules it imports, including indirect ones and those from packages. If there is none, or the current directory has no `build.zig` or does not contain the file, the file can only import `zigo` and Zig's own modules. zigo does not look for a `build.zig` in parent directories. [examples/modules](examples/modules) shows this.
+
+- **zigo only uses the modules**, not other settings, such as C files, include paths, libc or optimization. It compiles modules with its own settings.
+- **It reads `build.zig`'s default configuration**, once for all platforms. If `build.zig` chooses modules for a specific target, they may be wrong for the platforms zigo builds for.
+- **Modules must be source files.** zigo stops with an error if the build generates one, as `addOptions` does.
+- **`@import("zigo")` in the library's file is always zigo's own module**, even if `build.zig` has an import with that name. Other modules can only import `zigo` if `build.zig` gives them one, which is not zigo's.
+- As with `zig build`, if `build.zig.zon` has packages to download, Zig puts them in `zig-pkg`.
+
+Given a directory, zigo builds it as a project instead, as below. `-add`'s file cannot import these modules.
+
 ### Existing Zig projects
 
 Given a directory instead of a `.zig` file, zigo runs the project's `build.zig` once per platform with `-Dtarget`, `-Dcpu` and `-Doptimize`, and links the static library it installs:
@@ -429,9 +458,10 @@ zigo reports each build's time and peak memory, and `-stats` writes them per ste
 | ghostty | 188 s, 1.6 GiB on Linux (downloads and builds Ghostty five times) | 3.5 s |
 | portable | 15 s, 345 MiB (builds libc once for its larger stacks, with compiler-rt already built) | 0.6 s |
 | byvalue | 17 s, 399 MiB on macOS; 66 s, 1.7 GiB on Linux | 1.5 s |
+| modules | 60 s, 1.7 GiB on Linux (46 s of it for Zig to compile its build system, once) | 0.9 s on macOS |
 | [sqlite](sqlite) | 70 s, 1 GiB on macOS (builds SQLite five times) | 1.3 s |
 
-Zig's cache does most of the work on later runs. zigo keeps compiler-rt, libc and its own Zig sources in its directory under the user cache directory, so Zig can reuse them.
+Zig's cache does most of the work on later runs. zigo keeps compiler-rt, libc, its own Zig sources and the program that reads modules from `build.zig` in its directory under the user cache directory, so Zig can reuse them. Zig's cache for code that zigo compiles itself is there too, unless `ZIG_LOCAL_CACHE_DIR` says otherwise.
 
 Memory use is close to cgo's. Zig's stacks are not part of Go's heap, so they don't affect when the garbage collector runs. During a 5-second Zig call, the longest garbage collection pause measured was under 50 ms.
 
@@ -450,6 +480,7 @@ Memory use is close to cgo's. Zig's stacks are not part of Go's heap, so they do
 | [threadlocal](examples/threadlocal) | `threadlocal` variables and `std.heap.smp_allocator` |
 | [fastmode](examples/fastmode) | Ground truth for the boundedness analysis that picks fast calls |
 | [libc](examples/libc) | libc from a single Zig file: `errno`, mutexes, streams, constructors, `malloc`, and what becomes a panic |
+| [modules](examples/modules) | A library that imports modules from its `build.zig`, and a panic in one |
 | [portable](examples/portable) | Larger stacks, and libraries with different runtimes in one program |
 | [byvalue](examples/byvalue) | Floats, structs and unions by value, and many parameters, in C and Zig |
 | [ghostty](examples/ghostty) | libghostty-vt, an existing Zig project built with its own `build.zig`, with all 209 of its C API functions, and a stream of a screen's cells from an added Zig file. [readme/main.go](examples/ghostty/readme/main.go) is go-libghostty's README example with only the import changed, and a test builds it with `CGO_ENABLED=0`, checks the binary is static, and runs it. |
