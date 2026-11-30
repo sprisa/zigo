@@ -255,7 +255,7 @@ In the benchmarks above, every program appends its rows to a list. These are sep
 
 - **`Table` takes as long as this C program does to keep its rows, with 46% less memory.** It is 2.4 times as fast as `append`, with a sixth of the memory. The C program uses 8 bytes for each number, and allocates each string separately. It could pack its rows as `Table` does.
 - **`Table` packs its rows**, which makes it and `Collect` about 4–7% slower than a version that did not, and halves `Table`'s memory for these rows. How much that saves depends on the data. In other tests, a million rows of 4 random 64-bit numbers took 41 MiB at their peak instead of 59, and of 16 small numbers, 32 instead of 146.
-- **`Collect` is 1.5 times as fast as `append`, with somewhat less memory.** What remains is probably mostly Go allocating a string for each row, and the garbage collector's work.
+- **`Collect` is 1.5 times as fast as `append`, with somewhat less memory.** These results are from before `Collect` reused its `Row` and short strings shared memory. In a separate test of a million rows, that made it 13–14% faster, with about 5,400 allocations rather than 2 million, and 30% less Go memory allocated. Strings of up to 256 bytes share blocks of up to 4 KiB, and a block stays in memory while any of its strings does. To keep only a few for a long time, use `strings.Clone`. Results of fewer than 8 rows do not share. Rows read with `Step` or `database/sql` never do, since programs often keep only some of those.
 - **Reading the rows and keeping nothing takes 28% longer than in C.** Calls between Go and C hardly show up in a profile, since each fetches up to 64 rows.
 
 [The results for one connection](bench/results/linux-arm64-readall.md) are similar.

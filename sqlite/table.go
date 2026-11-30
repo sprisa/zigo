@@ -37,6 +37,38 @@ type Table struct {
 
 	memory  tableBlocks
 	cleanup runtime.Cleanup
+
+	strings *stringBlock // For Collect, or nil.
+}
+
+// stringBlock makes short strings that share blocks of memory, which is much
+// faster than allocating each one. A block stays while any of its strings is
+// in use. So blocks are small, and long strings have their own memory. The
+// first blocks are smaller still, for when there are only a few strings.
+type stringBlock struct {
+	free []byte // The rest of the current block.
+	size int    // The current block's size.
+}
+
+const (
+	minStringBlock  = 64
+	maxStringBlock  = 4 << 10
+	maxSharedString = 256
+	// With fewer rows, allocating each string is as fast.
+	minSharedRows = 8
+)
+
+func (b *stringBlock) string(p []byte) string {
+	if len(p) == 0 || len(p) > maxSharedString {
+		return string(p)
+	}
+	if len(p) > len(b.free) {
+		b.size = min(max(2*b.size, minStringBlock, len(p)), maxStringBlock)
+		b.free = make([]byte, b.size)
+	}
+	s := b.free[:copy(b.free, p)]
+	b.free = b.free[len(p):] // So nothing writes to s again.
+	return unsafe.String(&s[0], len(s))
 }
 
 // tableMemory must match zigo_table in lib/src/sqlite.c, which documents it.
@@ -209,7 +241,12 @@ func (r Row) Text(i int) string {
 	v, typ := r.value(i)
 	switch typ {
 	case Text, Blob:
-		s := string(r.t.bytes(v))
+		var s string
+		if b := r.t.strings; b != nil {
+			s = b.string(r.t.bytes(v))
+		} else {
+			s = string(r.t.bytes(v))
+		}
 		runtime.KeepAlive(r.t)
 		return s
 	case Integer:
@@ -262,16 +299,24 @@ func (t *Table) bytes(v int64) []byte {
 //	})
 //
 // The row is only valid until convert returns, and so are bytes from
-// Row.Raw.
+// Row.Raw. convert must not use it in other goroutines.
+//
+// Short strings from Row.Text share blocks of up to 4 KiB, and each block
+// stays in memory while any of its strings does. To keep only a few of them
+// for a long time, use strings.Clone.
 func Collect[T any](s *Stmt, convert func(*Row) T) ([]T, error) {
 	t, err := s.Table()
 	if err != nil {
 		return nil, err
 	}
 	defer t.Close()
+	if t.rows >= minSharedRows {
+		t.strings = new(stringBlock)
+	}
 	out := make([]T, t.rows)
+	var row Row // Only one, since convert makes it escape to the heap.
 	for i := range out {
-		row := t.Row(i)
+		row = t.Row(i)
 		out[i] = convert(&row)
 	}
 	return out, nil
