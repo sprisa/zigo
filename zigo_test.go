@@ -86,6 +86,10 @@ func TestExamplesUpToDate(t *testing.T) {
 	if err != nil || len(dirs) == 0 {
 		t.Fatalf("no examples found: %v", err)
 	}
+	root, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, dir := range append(dirs, filepath.Join("sqlite", "lib")) {
 		name := strings.TrimPrefix(filepath.ToSlash(dir), "examples/")
 		t.Run(name, func(t *testing.T) {
@@ -105,10 +109,16 @@ func TestExamplesUpToDate(t *testing.T) {
 					c.add = filepath.Join(dir, c.add)
 				}
 			}
+			if name == "modules" {
+				// zigo uses the current directory's build.zig.
+				input = c.input
+				t.Chdir(dir)
+			}
 			start := time.Now()
 			if err := generate(input, out, filepath.Base(dir), c.options, false); err != nil {
 				t.Fatal(err)
 			}
+			t.Chdir(root)
 			checkBudget(t, name, time.Since(start))
 			err = filepath.WalkDir(out, func(path string, d os.DirEntry, err error) error {
 				if err != nil || d.IsDir() {
@@ -164,6 +174,7 @@ var peakMemoryBudget = map[string]int64{
 	"threadlocal": 512 << 20,
 	"fastmode":    512 << 20,
 	"libc":        640 << 20,  // 430 MiB cold, building compiler-rt and libc
+	"modules":     2560 << 20, // 1.7 GiB cold on Linux, where Zig compiles its build system
 	"portable":    640 << 20,  // Also builds libc, with another layout
 	"byvalue":     2560 << 20, // 1.7 GiB cold on Linux, 400 MiB on macOS
 	"ghostty":     2 << 30,    // 1.2 GiB cold

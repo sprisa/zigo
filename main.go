@@ -8,7 +8,9 @@
 //	zigo [flags] project-dir
 //
 // Given a .zig file, zigo compiles it with its own root module, which turns
-// Zig panics into Go panics. Given a directory with a build.zig, zigo runs
+// Zig panics into Go panics. If the current directory has a build.zig and
+// contains the file, the library can import the modules build.zig gives it.
+// Given a directory with a build.zig, zigo runs
 // zig build with -Dtarget, -Dcpu and -Doptimize for each platform, and links
 // the static library it installs. Build mode suits existing Zig projects; the
 // library keeps its own panic handler, so a Zig panic crashes the program.
@@ -525,6 +527,12 @@ func buildLibrary(input string, o options, keep bool) (*library, error) {
 	cache, err := cacheDir()
 	if err != nil {
 		return nil, err
+	}
+
+	if !project {
+		if o.modules, err = readModules(cache, env.version, input, module); err != nil {
+			return nil, err
+		}
 	}
 
 	srcDir, name := filepath.Dir(input), filepath.Base(input)

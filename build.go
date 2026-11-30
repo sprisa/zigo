@@ -132,6 +132,8 @@ type options struct {
 	// fast lists patterns of Zig function names whose wrappers use the fast
 	// path, which skips the scheduler handoff, whatever the mode.
 	fast []string
+	// modules are build.zig's, for a single-file library.
+	modules buildModules
 }
 
 // rootSource is the root module zigo builds: it installs zigo's panic
@@ -193,12 +195,14 @@ func compileFlags(t target, optimize string, libc bool) []string {
 func compile(work, src string, t target, lib, module string, o options) (string, []string, error) {
 	obj := filepath.Join(work, t.file()+".o")
 	args := append([]string{"build-obj"}, compileFlags(t, o.optimize, o.libc)...)
+	args = append(args, "--dep", "zigo", "--dep", module, "-Mroot="+filepath.Join(src, "root.zig"))
+	args = append(args, o.modules.deps...)
 	args = append(args,
-		"--dep", "zigo", "--dep", module, "-Mroot="+filepath.Join(src, "root.zig"),
 		"--dep", "zigo", "-M"+module+"="+lib,
 		"-Mzigo="+filepath.Join(src, "zigo.zig"),
 		"-femit-bin="+obj,
 	)
+	args = append(args, o.modules.modules...)
 	if err := run("", t.String()+" "+o.optimize+" compile", "zig", args...); err != nil {
 		return "", nil, err
 	}
@@ -503,6 +507,14 @@ func writeSupport(module string, l layout) (string, error) {
 func run(dir, step, name string, args ...string) error {
 	cmd := exec.Command(name, args...)
 	cmd.Dir = dir
+	if dir == "" && os.Getenv("ZIG_LOCAL_CACHE_DIR") == "" {
+		// By default, zig adds .zig-cache to a directory with a build.zig.
+		cache, err := cacheDir()
+		if err != nil {
+			return err
+		}
+		cmd.Env = append(os.Environ(), "ZIG_LOCAL_CACHE_DIR="+filepath.Join(cache, "zig-cache"))
+	}
 	var stderr bytes.Buffer
 	cmd.Stdout = os.Stderr
 	cmd.Stderr = &stderr
