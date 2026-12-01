@@ -16,16 +16,16 @@ var data string
 // Image is the Zig library for this platform.
 var Image = &zig.Image{
 	Data:         data,
-	RelocsAt:     50962,
-	ImportsAt:    51209,
-	SymbolsAt:    51301,
+	RelocsAt:     50954,
+	ImportsAt:    51201,
+	SymbolsAt:    51293,
 	MemSize:      91272,
 	AuxvOffset:   -1,
 	ThreadLocals: &zig.ThreadLocals{Start: 58240, FileSize: 0, MemSize: 4, Align: 4, Vars: 58216, VarsCount: 1},
 	Segments: []zig.Segment{
-		{Start: 0, End: 46168, Data: 0, Size: 45962, Writable: false, Executable: true},
-		{Start: 49152, End: 49160, Data: 45962, Size: 8, Writable: false, Executable: false},
-		{Start: 53248, End: 91272, Data: 45970, Size: 4992, Writable: true, Executable: false},
+		{Start: 0, End: 46160, Data: 0, Size: 45954, Writable: false, Executable: true},
+		{Start: 49152, End: 49160, Data: 45954, Size: 8, Writable: false, Executable: false},
+		{Start: 53248, End: 91272, Data: 45962, Size: 4992, Writable: true, Executable: false},
 	},
 }
 
@@ -34,7 +34,7 @@ const (
 	Fn_echo_size                = 24512
 	Fn_parser_free              = 24528
 	Fn_parser_new               = 24624
-	Fn_zigo_each_add_entries    = 17696
+	Fn_zigo_each_add_entries    = 18384
 	Fn_zigo_each_add_numbers    = 9056
 	Fn_zigo_each_add_singly     = 9056
 	Fn_zigo_each_put            = 9584

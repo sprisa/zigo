@@ -8,12 +8,6 @@ import (
 	"unsafe"
 )
 
-// Error is an error that Zig code returned: its name, such as "OutOfMemory".
-// To check for one, compare it with errors.Is(err, Error("OutOfMemory")).
-type Error string
-
-func (e Error) Error() string { return "zig: " + string(e) }
-
 // batch is what one call reads or writes. It must match Batch in rows.zig,
 // which has comments for its fields.
 type batch struct {

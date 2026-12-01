@@ -34,7 +34,7 @@ const (
 	Fn_echo_size                = 110300
 	Fn_parser_free              = 110320
 	Fn_parser_new               = 110412
-	Fn_zigo_each_add_entries    = 104380
+	Fn_zigo_each_add_entries    = 105076
 	Fn_zigo_each_add_numbers    = 96672
 	Fn_zigo_each_add_singly     = 96672
 	Fn_zigo_each_put            = 97160

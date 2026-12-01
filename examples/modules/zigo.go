@@ -15,7 +15,7 @@ var zigoLib = zig.New(__zigo__.Image)
 // ZigoPanic method is the same for every zigo library.
 type Panic = zig.Panic
 
-// Total calls the Zig function total.
+// Total returns the price of quantity items, in cents.
 func Total(item uint32, quantity uint32) uint64 {
 	// Fast path: zigo proved it bounded.
 	return uint64(zigoLib.Fast2(__zigo__.Fn_total, uintptr(item), uintptr(quantity)))

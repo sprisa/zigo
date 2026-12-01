@@ -539,12 +539,12 @@ func fastPath(exports []export, images map[string]*image, mode string, patterns 
 	for i := range exports {
 		e := &exports[i]
 		e.bounded, e.unboundedReason, e.fastOn = true, "", map[string]bool{}
-		if e.rows != nil {
+		if e.rows != nil || e.internal {
 			// A batch is too long for a fast call, and has few calls to save.
 			e.bounded = false
 			continue
 		}
-		forced := mode == "fast" || slices.ContainsFunc(patterns, func(p string) bool { return matchName(p, e.name) })
+		forced := mode == "fast" || slices.ContainsFunc(patterns, func(p string) bool { return matchName(p, e.zigName()) })
 		for _, t := range builtTargets(images) {
 			img := images[t.String()]
 			v := img.verdicts[exportAddr(img, e.name)]
@@ -555,7 +555,7 @@ func fastPath(exports []export, images map[string]*image, mode string, patterns 
 			e.fastOn[t.String()] = forced || mode == "auto" && v.bounded
 		}
 		if forced && !e.bounded {
-			warnings = append(warnings, fmt.Sprintf("%s uses the fast path but is not proven bounded: %s", e.name, e.unboundedReason))
+			warnings = append(warnings, fmt.Sprintf("%s uses the fast path but is not proven bounded: %s", e.zigName(), e.unboundedReason))
 		}
 	}
 	return exports, warnings

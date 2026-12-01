@@ -24,6 +24,13 @@ type Panic = zig.Panic
 // "OutOfMemory". To check for one, use errors.Is(err, Error("OutOfMemory")).
 type Error = zig.Error
 
+// Errors that the library's functions return. To check for one, use
+// errors.Is.
+const (
+	ErrGhosttyError = Error("GhosttyError")
+	ErrOutOfMemory  = Error("OutOfMemory")
+)
+
 // Writer is the struct terminal.c.io.Writer.
 type Writer struct {
 	Write    unsafe.Pointer
@@ -143,7 +150,7 @@ func CellsFree(c unsafe.Pointer) {
 	runtime.KeepAlive(c)
 }
 
-// CellsNew calls the Zig function cells_new.
+// Makes a stream of a render state's cells. Returns whether it succeeded.
 func CellsNew(state unsafe.Pointer, out unsafe.Pointer) bool {
 	// Regular path: on linux/amd64, it calls cells.cells_free, which is
 	// unbounded: it calls heap.SmpAllocator.free, which is unbounded: it

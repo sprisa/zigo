@@ -25,25 +25,26 @@ func Add(a uint64, b uint64) uint64 {
 	return uint64(zigoLib.Fast2(__zigo__.Fn_add, uintptr(a), uintptr(b)))
 }
 
-// AddFast calls the Zig function add_fast.
+// add, called through zigo's fast path (-fast).
 func AddFast(a uint64, b uint64) uint64 {
 	// Fast path: zigo proved it bounded.
 	return uint64(zigoLib.Fast2(__zigo__.Fn_add_fast, uintptr(a), uintptr(b)))
 }
 
-// Auxval calls the Zig function auxval.
+// An auxiliary vector entry, through std's getauxval, which zigo provides.
+// macOS has none, so there it is always 0.
 func Auxval(kind uint) uint {
 	// Fast path: zigo proved it bounded.
 	return uint(zigoLib.Fast1(__zigo__.Fn_auxval, uintptr(kind)))
 }
 
-// CheckedSqrt calls the Zig function checked_sqrt.
+// zigo calls this through an adapter, which a panic must pass.
 func CheckedSqrt(x float64) float64 {
 	// Fast path: zigo proved it bounded.
 	return math.Float64frombits(uint64(zigoLib.Fast1(__zigo__.Fn_checked_sqrt, uintptr(math.Float64bits(x)))))
 }
 
-// CountByte calls the Zig function count_byte.
+// Count occurrences of a byte in a string.
 func CountByte(s string, byte_ uint8) uint {
 	// Regular path: on linux/amd64, it loops.
 	zigoR := zigoLib.Call3(__zigo__.Fn_count_byte, zig.Ptr(unsafe.Pointer(unsafe.StringData(s))), uintptr(len(s)), uintptr(byte_))
@@ -51,7 +52,7 @@ func CountByte(s string, byte_ uint8) uint {
 	return uint(zigoR)
 }
 
-// CountEntries calls the Zig function count_entries.
+// Count the entries below path, or return -errno.
 func CountEntries(path string) int64 {
 	// Regular path: on linux/amd64, it calls basic.countDir, which is
 	// unbounded: it makes a system call.
@@ -60,14 +61,14 @@ func CountEntries(path string) int64 {
 	return int64(zigoR)
 }
 
-// Deep calls the Zig function deep.
+// Recurse with 4 KiB frames; past about 250 levels it overflows the stack.
 func Deep(depth uint64) uint64 {
 	// Regular path: on linux/amd64, it calls basic.recurse, which is
 	// unbounded: it recurses through basic.recurse.
 	return uint64(zigoLib.Call1(__zigo__.Fn_deep, uintptr(depth)))
 }
 
-// DivMod calls the Zig function div_mod.
+// Write a and b's quotient and remainder through pointers.
 func DivMod(a uint64, b uint64, quotient *uint64, remainder *uint64) {
 	// Fast path: zigo proved it bounded.
 	zigoLib.Fast4(__zigo__.Fn_div_mod, uintptr(a), uintptr(b), zig.Ptr(unsafe.Pointer(quotient)), zig.Ptr(unsafe.Pointer(remainder)))
@@ -81,14 +82,15 @@ func ExplicitPanic(code uint64) {
 	zigoLib.Fast1(__zigo__.Fn_explicit_panic, uintptr(code))
 }
 
-// Fill calls the Zig function fill.
+// Fill buf with ascending bytes starting at first.
 func Fill(buf []byte, first uint8) {
 	// Regular path: on linux/amd64, it loops.
 	zigoLib.Call3(__zigo__.Fn_fill, zig.Ptr(unsafe.Pointer(unsafe.SliceData(buf))), uintptr(len(buf)), uintptr(first))
 	runtime.KeepAlive(buf)
 }
 
-// FormatSquares calls the Zig function format_squares.
+// Format with std.fmt, after building a list with std.ArrayList: both go
+// through vtables, tables of absolute function pointers.
 func FormatSquares(out []byte, n uint64) uint {
 	// Regular path: on linux/amd64, it loops.
 	zigoR := zigoLib.Call3(__zigo__.Fn_format_squares, zig.Ptr(unsafe.Pointer(unsafe.SliceData(out))), uintptr(len(out)), uintptr(n))
@@ -102,19 +104,21 @@ func IsEven(x uint64) bool {
 	return uint8(zigoLib.Fast1(__zigo__.Fn_is_even, uintptr(x))) != 0
 }
 
-// Lookup calls the Zig function lookup.
+// Index a 3-element array: index >= 3 panics.
 func Lookup(index uint) uint8 {
 	// Fast path: zigo proved it bounded.
 	return uint8(zigoLib.Fast1(__zigo__.Fn_lookup, uintptr(index)))
 }
 
-// LookupFast calls the Zig function lookup_fast.
+// Like lookup, through zigo's fast path (-fast). It adds 2, not 1, so
+// the compiler does not merge the two functions.
 func LookupFast(index uint) uint8 {
 	// Fast path: zigo proved it bounded.
 	return uint8(zigoLib.Fast1(__zigo__.Fn_lookup_fast, uintptr(index)))
 }
 
-// MonotonicNs calls the Zig function monotonic_ns.
+// The monotonic clock in nanoseconds, through std, which uses the vDSO
+// when getauxval reports one, or on macOS, libSystem.
 func MonotonicNs() uint64 {
 	// Regular path: on linux/amd64, it calls through a register or memory.
 	return uint64(zigoLib.Call0(__zigo__.Fn_monotonic_ns))
@@ -148,7 +152,8 @@ func Scaled(x uint64) uint64 {
 	return uint64(zigoLib.Fast1(__zigo__.Fn_scaled, uintptr(x)))
 }
 
-// Second calls the Zig function second.
+// An unused parameter: optimized builds' debug info can leave it out, so
+// zigo must not read signatures from them.
 func Second(unused uint64, x uint64) uint64 {
 	// Fast path: zigo proved it bounded.
 	return uint64(zigoLib.Fast2(__zigo__.Fn_second, uintptr(unused), uintptr(x)))
@@ -160,7 +165,7 @@ func SetMultiplier(m uint64) {
 	zigoLib.Fast1(__zigo__.Fn_set_multiplier, uintptr(m))
 }
 
-// Spin calls the Zig function spin.
+// Busy work, for long calls.
 func Spin(iterations uint64) uint64 {
 	// Regular path: on linux/amd64, it loops.
 	return uint64(zigoLib.Call1(__zigo__.Fn_spin, uintptr(iterations)))
@@ -174,7 +179,7 @@ func SumU32(values []uint32) uint64 {
 	return uint64(zigoR)
 }
 
-// TotalLen calls the Zig function total_len.
+// Six registers: three strings.
 func TotalLen(a string, b string, c string) uint {
 	// Fast path: zigo proved it bounded.
 	zigoR := zigoLib.Fast6(__zigo__.Fn_total_len, zig.Ptr(unsafe.Pointer(unsafe.StringData(a))), uintptr(len(a)), zig.Ptr(unsafe.Pointer(unsafe.StringData(b))), uintptr(len(b)), zig.Ptr(unsafe.Pointer(unsafe.StringData(c))), uintptr(len(c)))

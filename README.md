@@ -2,27 +2,32 @@
 
 Call Zig from Go without cgo.
 
-zigo builds a Zig library into a memory image, generates Go functions for its exported functions, and loads the image when your program first calls it. Your program stays a single binary built with `CGO_ENABLED=0`, which is static on Linux, and building it needs only Go: the generated files are committed. They have no dependencies, not even on zigo, so your library is portable too: [any program can use it](#portable-libraries).
+zigo builds a Zig library into a memory image, generates Go functions for its `pub` functions, and loads the image when your program first calls it. Your program stays a single binary built with `CGO_ENABLED=0`, which is static on Linux, and building it needs only Go: the generated files are committed. They have no dependencies, not even on zigo, so your library is portable too: [any program can use it](#portable-libraries).
 
 It also works with C, which Zig compiles, including C that needs libc: [sqlite](sqlite) is an SQLite package for Go, with a `database/sql` driver, that needs no cgo. In its [benchmarks](sqlite/README.md#benchmarks), it is usually faster than the other SQLite drivers tested, including those that use cgo.
 
 It works with small Zig files and with existing Zig projects: [examples/ghostty](examples/ghostty) runs Ghostty's terminal emulator library, libghostty-vt, which [go-libghostty](https://github.com/mitchellh/go-libghostty) calls through cgo.
 
-```zig
-// walk.zig
-const zigo = @import("zigo");
+Write normal Zig, and get normal Go:
 
-export fn count_byte(s: zigo.String, byte: u8) usize {
-    var n: usize = 0;
-    for (s.slice()) |c| n += @intFromBool(c == byte);
-    return n;
+```zig
+// sum.zig
+const std = @import("std");
+
+/// Adds up the numbers in text, which are separated by commas.
+pub fn sum(text: []const u8) !i64 {
+    var total: i64 = 0;
+    var parts = std.mem.splitScalar(u8, text, ',');
+    while (parts.next()) |part| total += try std.fmt.parseInt(i64, part, 10);
+    return total;
 }
 ```
 
 ```go
-//go:generate go run github.com/sprisa/zigo walk.zig
+//go:generate go run github.com/sprisa/zigo sum.zig
 
-n := CountByte("banana", 'a') // 3
+total, err := Sum("1,2,3") // 6, nil
+total, err = Sum("1,two")  // 0, ErrInvalidCharacter
 ```
 
 Functions that return or take many rows can [pass them in batches](#streams-and-bulk-input), so that each row costs a few nanoseconds rather than a call:
@@ -37,7 +42,7 @@ comptime {
 for user, err := range lib.Users(users) {
 ```
 
-**Status:** experimental. Linux and [macOS](#macos), on amd64 and arm64. On other platforms the generated code compiles, and calls panic with an error that is `errors.ErrUnsupported`.
+**Status:** experimental. Linux and [macOS](#macos), on amd64 and arm64. On other platforms the generated code compiles. There, [functions that can fail](#functions) return an error that is `errors.ErrUnsupported`, and other calls panic with it.
 
 ## Requirements
 
@@ -56,9 +61,9 @@ Put the Zig source in a Go package directory, then add a `go:generate` line to o
 
 | File | Contents |
 | --- | --- |
-| `zigo.go` | A Go function for each exported function, and a list of those zigo skipped |
+| `zigo.go` | A Go function for each `pub` or exported function, and a list of those zigo skipped |
 | `__zigo__/zigo_<os>_<arch>.zigo` | The image: the compiled library's code and data, as they are laid out in memory, and tables of its pointers, functions and source lines |
-| `__zigo__/zigo_<os>_<arch>.go` | The image's layout and the exported functions' offsets |
+| `__zigo__/zigo_<os>_<arch>.go` | The image's layout and the functions' offsets |
 | `__zigo__/zigo_other.go` | Stubs for platforms the library does not support |
 | `__zigo__/zig/` | The library's own copy of zigo's runtime, which loads the image and calls into it |
 
@@ -67,6 +72,76 @@ Put the Zig source in a Go package directory, then add a `go:generate` line to o
 The images are committed so that building your package needs only Go, as `go:embed` puts them into the binary. Without them, every build would need Zig, the way cgo needs a C compiler. There is one for each platform, and a program only includes its own. Their size is the library's: up to 30 KB each for the basic example, 1.7 MB for SQLite, and 2.5 MB for libghostty-vt. They are reproducible: the same Zig version generates the same files on any machine. That includes those for macOS, which you can generate on Linux.
 
 Each package holds one zigo library. `zigoLib.Available()` reports whether the current platform supports it.
+
+### Functions
+
+Every `pub fn` in the file becomes a Go function. The file does not need to import `zigo`, so other Zig code can use it too. To choose what Go gets, give zigo a small file for Go, which makes functions from others `pub`:
+
+```zig
+// go.zig
+pub const clone = @import("core.zig").clone; // fn clone(src: []const u8, dst: []const u8) !void
+```
+
+This is all that Go needs. There is no Go code to write:
+
+```go
+func Clone(src, dst string) error
+```
+
+| Zig | Go |
+| --- | --- |
+| `fn f(path: []const u8) void` | `func F(path string)` |
+| `fn f(x: u32) T` | `func F(x uint32) T` |
+| `fn f(path: []const u8) !void` | `func F(path string) error` |
+| `fn f(path: []const u8) !T` | `func F(path string) (T, error)` |
+
+The Go function's parameters have the same names. [Types](#types) lists the rest, such as structs, and how zigo provides [allocators](#allocators). zigo skips functions that it cannot call yet, such as those that are generic or inline, or use tagged unions. `zigo.go` lists them, with the reason. [examples/functions](examples/functions) and [examples/values](examples/values) test all of this.
+
+- **Each error has a constant**, such as `ErrWrongType` for `error.WrongType`, if its name can be part of one. That includes errors that only some platforms have. `errors.Is(err, ErrWrongType)` finds it, and so does `errors.Is(err, Error("WrongType"))`, which also works for functions that return `anyerror`, as those have no list of errors. Together, the constants are all the errors that the library can return, other than those, including from [streams](#streams-and-bulk-input). `Error` is a string type, so a `switch` can use them as well.
+- **Some errors match Go's too**, by name: `FileNotFound` is `fs.ErrNotExist`, `PathAlreadyExists` is `fs.ErrExist`, `AccessDenied` and `PermissionDenied` are `fs.ErrPermission`, and `OperationUnsupported` is `errors.ErrUnsupported`. These are the names that Zig's standard library uses. A Zig error is only a name, so a match does not say where an error came from. Other code can use the same name for something else, and so can Zig's standard library, which also returns `AccessDenied` for mapping a file that is busy. Use the constants to tell errors apart. Which errors match can grow.
+- **An error's message is its name**, such as `WrongType`.
+- **After an error, the value is its type's zero value.**
+- **Panics are still [Go panics](#panics)**, not errors. That includes values from Go that the Zig type does not have, such as 3 for an `enum { a, b }`, a number that does not fit in a `u21`, or nil for a pointer that is not optional.
+- **On platforms that zigo does not support**, functions that can fail return an error that is `errors.ErrUnsupported`. Others panic with it. If the library cannot be loaded on a supported platform, both panic.
+- **A `pub fn` costs up to about 3 ns more than an `export fn` that does the same thing.** With one goroutine, adding two numbers took 6.9 ns on macOS arm64, and 6.7 ns as an `export fn`. On Linux arm64, it took 8.9 ns and 8.2 ns. Counting a byte in a short string took 21 ns and 22 ns on macOS, and 27 ns and 24 ns on Linux. Returning a value with a possible error took 14 ns on macOS and 18 ns on Linux, as it allocates space for the value. Returning only an error allocates nothing unless there is one.
+
+`export fn`s become Go functions as well, with C's types. Use them for code that is already written that way. Functions in files that the library's file imports only become Go functions if they are exported, or that file makes them `pub`.
+
+### Docs
+
+Zig's `///` comments become Go's. zigo finds them in the library's files and in its [modules](#zig-modules), but not in Zig's standard library, or in projects built from a directory.
+
+```zig
+/// Clones src to dst. It:
+/// - never copies data;
+/// - never replaces anything.
+pub fn clone(src: []const u8, dst: []const u8) Error!void {
+```
+
+```go
+// Clone clones src to dst. It:
+//
+//   - never copies data;
+//   - never replaces anything.
+//
+// Clone can return ErrPathAlreadyExists or ErrWrongType.
+func Clone(src, dst string) error
+```
+
+- **Functions:** for `pub const clone = core.clone`, a comment there comes first. Otherwise, zigo follows the name, and uses the first comment it finds, up to the function's own. This also works for `export fn`s. A function with no comment gets a short one, such as "Clone calls the Zig function clone."
+- **Errors:** an error's constant gets its comment from the error sets in functions' declared return types, such as `Error!void`. zigo follows names, imports and `||`. As in Zig, a comment on the left of a `||` comes first. With `!void`, the compiler finds the errors, so there is no set to read. If functions have different comments for an error, its constant has none, and zigo prints a warning. Errors in a `pub` error set in the library's own file come before all of these, so it can have comments for Go:
+
+  ```zig
+  // go.zig
+  pub const Error = error{
+      /// The source and destination are on different filesystems.
+      CrossDevice,
+  };
+  ```
+- **Types, fields and enum values:** these have the comments from where they are declared. As for functions, one on `pub const Snapshot = core.Snapshot` in the library's file comes first. For a file that is a struct, it is the comment at the start of the file. This is only for types that `pub fn`s use. A type also gets its name from the first such line, so the library can choose it: `pub const CreateOptions = create.Options` makes it `CreateOptions`. Otherwise, it has its own name, with more in front of it if another type has that.
+- **The first word:** Go's comments start with a name. "Clones src" becomes "Clone clones src" only if the first word is also the first in the function's name, or is "Returns". Anything else stays as it is, because changing it could read badly. "Lists are sorted" does too.
+- **Markdown:** lists, headings and code blocks become Go's. Go cannot put a list in another, so items in inner lists go in the outer one. Other Markdown, such as `` `code` ``, stays as it is.
+- **No comment can change how the package builds.** A line such as `go:embed` is only text.
 
 ### Zig modules
 
@@ -122,7 +197,7 @@ This is also how to use C: list its source files in `build.zig`, as [sqlite/lib]
 | `-pkg` | `$GOPACKAGE` | Go package name |
 | `-importpath` | from `go.mod` | The output package's import path |
 | `-O` | `ReleaseSafe` | Zig optimize mode. `ReleaseSafe` keeps bounds and overflow checks, which become Go panics. |
-| `-export` | | Only functions whose names start with this prefix become Go functions |
+| `-export` | | Only `pub` and exported functions whose names start with this prefix become Go functions |
 | `-trim` | | Prefix to remove from Zig names, so `-trim ct_` turns `ct_walk` into `Walk` |
 | `-lib` | `lib/*.a` | Build mode: the static library the build installs, as a pattern under its prefix |
 | `-stack` | `1M` | The size of the stacks the library runs on, such as `256K` or `8M`. They take up memory only as they are used. |
@@ -183,7 +258,7 @@ That is because each library has its own copy of zigo's runtime. An image and it
 
 To upgrade a library to a new version of zigo, run `go generate` again.
 
-Copies cost little. Each has 42 KB of source for a typical library. Thread-locals add 16 KB, and streams 7 KB, but only to libraries that use them, as with the code for setting up libc. In a program, each adds 10–13 KB, and its library's calls have their own stacks.
+Copies cost little. Each has 42 KB of source for a typical library. Thread-locals add 16 KB, streams 8 KB, allocators and Go types 3 KB, and errors 1 KB, but only to libraries that use them, as with the code for setting up libc. In a program, each adds 10–13 KB, and its library's calls have their own stacks.
 
 Since every library has its own types, what they have in common does not depend on them:
 
@@ -192,7 +267,74 @@ Since every library has its own types, what they have in common does not depend 
 
 ## Types
 
-Exported functions take up to six registers' worth of arguments. `zigo.String` and `zigo.Slice` take two each.
+### `pub` functions
+
+| Zig | Go |
+| --- | --- |
+| `u8` … `u64`, `i8` … `i64`, `usize`, `isize` | `uint8` … `uint64`, `int8` … `int64`, `uint`, `int` |
+| Other integers up to 64 bits, such as `u21` | The next larger one, such as `uint32` |
+| `bool`, `f32`, `f64` | `bool`, `float32`, `float64` |
+| `[]const u8` | `string` |
+| Other slices, such as `[]u8`, `[]const f64` or `[]const []const u8` | `[]byte`, `[]float64`, `[]string` |
+| `[4]u32` | `[4]uint32` |
+| `enum { red, green }` | `type Color uint8`, with constants such as `ColorRed`. An enum with a size, such as `enum(i16)`, has that. |
+| `struct` and `extern struct` | A struct with the same fields, in the same order |
+| `packed struct(u16)` | The integer |
+| A parameter or field that is optional, such as `?u32` or `?[]const u8` | A pointer, such as `*uint32` or `*string`. For other slices, such as `?[]const u32`, it is a slice, and null is nil. |
+| A result that is optional, such as `?u32` or `!?u32` | `(uint32, bool)` or `(uint32, bool, error)`. The `bool` is false for null. |
+| A parameter that is a pointer to a struct, such as `*T`, `*const T` or `?*T` | `*T`. Only a `?*T` can be nil. |
+| `std.mem.Allocator` | Nothing: [zigo provides it](#allocators) |
+| Other pointers, and C's other types | As for [exported functions](#exported-functions) |
+
+Structs can have any of these types in them except pointers and allocators, and can have themselves in their own slices.
+
+Results are copied to Go's memory, so they are safe to keep, whatever Zig does next. Short strings in the same result share blocks of up to 4 KiB, which stay as long as any of their strings do. To keep only a few, use `strings.Clone`. Parameters are not copied unless their types are laid out differently in Zig. Either way, Zig must not change or keep them, other than as below. A slice that is not optional is never nil in a result, and null and empty are different.
+
+- **Zig can change a struct through a pointer** that is not `*const`. Go sees the changes after the call, even if it returns an error, but not if it panics. Zig usually has a copy of the struct, so it must not keep the pointer, and other goroutines must not use the struct during the call. That makes this a simple way to return more about an error:
+
+  ```zig
+  pub const Diagnostics = struct { path: []const u8 = "" };
+
+  pub fn list(arena: std.mem.Allocator, dir: []const u8, diagnostics: ?*Diagnostics) ![]const Snapshot {
+  ```
+
+  ```go
+  var d Diagnostics
+  snapshots, err := List(dir, &d) // Or nil.
+  ```
+
+- **What Zig returns can point into what it was given**, including part of a struct that a pointer points to, such as `d.buf[0..d.len]`, as zigo copies it for Go first. zigo skips functions whose result is a pointer, rather than a slice, that could point into its copy of a struct, such as a `*const u64` into a struct with a `u64`.
+- **Go passes every field.** A field that is not set is Go's zero value, rather than Zig's default.
+- **If Zig returns pointers to a struct, it keeps them.** If any `pub fn` returns a `*T`, or puts one in a `**T`, then `T` is something that Zig keeps, and every pointer to it is an `unsafe.Pointer` or, as a result, a `uintptr`. So are pointers to a struct with something in it that Go cannot have, such as a pointer, a `std.atomic.Value` or a tagged union.
+- **Slices that Go passes in structs must be `const`**, and so must other slices that have to be converted. A struct such as `std.ArrayList` also has a capacity, for memory after the end of its slice. Go's copy of the slice would not have that memory, so Zig would write past its end. zigo treats a pointer to one as something that Zig keeps.
+- **A function can have 12 parameters**, with those that zigo adds: one for most results that are not just a number, or come with an error or `bool`, and one for memory, if it needs any.
+
+A call that needs memory, for an allocator or to convert values, starts with 4 KiB that zigo reuses. On macOS arm64, returning a short string took 34 ns, or 64 ns with an allocator. A list of 10 structs, with two strings and an optional value each, took 430 ns. These were measured on a busy machine.
+
+### Allocators
+
+If a `pub fn` has a `std.mem.Allocator` parameter, Go's function does not. zigo provides one that lasts for the call:
+
+```zig
+pub fn repeat(allocator: std.mem.Allocator, text: []const u8, count: usize) ![]u8 {
+```
+
+```go
+func Repeat(text string, count uint) ([]byte, error)
+```
+
+After copying the result to Go's memory, zigo frees everything that was allocated, including after an error or a panic. Freeing memory sooner is fine, but only makes a difference for what was allocated last. How zigo allocates it can change.
+
+So a function must not keep anything that it allocates. zigo skips functions that could, with the reason in `zigo.go`, if their types show it. These have an allocator and:
+
+- **A result that is a pointer which is not copied**, such as `!*Parser`. It would point to memory that was freed.
+- **A pointer that they could use to keep something**, such as `*Parser` or `*std.ArrayList(u8)`. A `*const Parser` is fine if it has no pointers to anything that can change and keep memory. So is a pointer to a struct that Go can make, as what Zig puts there is copied.
+
+Use another allocator for those, such as `std.heap.smp_allocator`. zigo cannot tell if a function keeps memory in a global variable, so check for that yourself.
+
+### Exported functions
+
+These have the types that C's calling convention allows.
 
 | Zig | Go |
 | --- | --- |
@@ -214,7 +356,7 @@ Results can be any of these except `zigo.String` and `zigo.Slice`. Pointer resul
 
 zigo skips functions it cannot call correctly, and lists them with the reason at the top of `zigo.go`. These have:
 
-- **A large struct or union as a Zig function's result.** These are returned in memory, and Zig's debug info says that such functions return nothing, so zigo does not know the type. It finds these functions by their machine code. Return the value through a pointer parameter instead. C functions can return them.
+- **A large struct or union as an `export fn`'s result.** A `pub fn` can return them. From an `export fn`, these are returned in memory, and Zig's debug info says that such functions return nothing, so zigo does not know the type. It finds these functions by their machine code. Return the value through a pointer parameter instead. C functions can return them.
 - **A struct with bit-fields, its own alignment, SIMD vectors, or fields packed closer together than usual.** Pass a pointer to it.
 - **A union with pointers**, which Go's garbage collector would not see.
 - **A layout that depends on the platform.** Optimized builds do not always have the debug info to check this.
@@ -254,7 +396,7 @@ zigo generates a Go struct, `User`, and this function. `context` is the `*Users`
 func Users(context unsafe.Pointer) iter.Seq2[User, error]
 ```
 
-It is an `iter.Seq[User]` if `next` cannot fail. An error ends the rows, after the ones before it. It is an `Error` with its name in Zig, so `errors.Is(err, lib.Error("OutOfMemory"))` finds it.
+It is an `iter.Seq[User]` if `next` cannot fail. An error ends the rows, after the ones before it. It is an `Error`, which is its name in Zig, so `errors.Is(err, lib.Error("OutOfMemory"))` finds it. Its errors have [constants](#functions) too, such as `lib.ErrOutOfMemory`.
 
 **`zigo.forEach` does the opposite**: it makes a Go function that calls a Zig one for each row of a Go iterator. The Zig function's parameters are a pointer and a row, and it returns `void` or `!void`:
 
@@ -292,7 +434,7 @@ A stream of only one row takes about 250 ns, most of it to make the iterator and
 
 ### Adding to an existing library
 
-A project with a `build.zig` cannot import `zigo`. Instead, `-add` compiles a Zig file with zigo's module, and links it with the project's library. The file can declare the library's C functions as `extern fn`, and use them in streams. Its own `export fn`s become Go functions too, whatever `-export` says. This needs no changes to the project, and works for C libraries:
+A project with a `build.zig` cannot import `zigo`. Instead, `-add` compiles a Zig file with zigo's module, and links it with the project's library. The file can declare the library's C functions as `extern fn`, and use them in streams. Its own `pub fn`s and `export fn`s become Go functions too, whatever `-export` says. This needs no changes to the project, and works for C libraries:
 
 ```go
 //go:generate go run github.com/sprisa/zigo -export ghostty_ -trim ghostty_ -add cells.zig .
@@ -313,7 +455,7 @@ Go runs Zig code inside its own process and threads, so the library has to fit i
 - **Global variables work.** Zig may be running on several goroutines at once, so protect shared globals with atomics or `std.Thread.Mutex`, as in any threaded program.
 - **Vtables work.** `std.mem.Allocator`, `std.Io.Writer`, `std.fmt` and other code that stores function pointers in data are fine.
 
-zigo installs its own panic handler and `std_options` in the root module it builds, so library code needs nothing special. Import `zigo` only for `zigo.String`, `zigo.Slice`, and streams.
+zigo installs its own panic handler and `std_options` in the root module it builds, so library code needs nothing special. Import `zigo` only for [streams](#streams-and-bulk-input), and for `zigo.String` and `zigo.Slice`, which are for `export fn`s.
 
 ## macOS
 

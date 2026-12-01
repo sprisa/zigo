@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"go/build/constraint"
 	"path"
+	"slices"
 	"strings"
 )
 
@@ -22,6 +23,10 @@ var runtimeSources embed.FS
 // runtime's files depend on them through build tags.
 type features struct {
 	threadLocals, libc, rows bool
+	// errors is for functions that can return one. rows includes it.
+	errors bool
+	// values is for functions that use values.go.
+	values bool
 }
 
 // tags returns the value of each build tag for the features.
@@ -30,12 +35,17 @@ func (f features) tags() map[string]bool {
 		"zigo_no_threadlocals": !f.threadLocals,
 		"zigo_no_libc":         !f.libc,
 		"zigo_no_rows":         !f.rows,
+		"zigo_no_errors":       !f.errors,
+		"zigo_no_values":       !f.values,
 	}
 }
 
 // usedFeatures returns the features that any platform's image uses.
-func usedFeatures(images map[string]*image) features {
-	var f features
+func usedFeatures(images map[string]*image, exports []export) features {
+	f := features{
+		errors: slices.ContainsFunc(exports, export.fails),
+		values: slices.ContainsFunc(exports, export.usesValues),
+	}
 	for _, img := range images {
 		f.threadLocals = f.threadLocals || img.threadLocals != nil
 		f.libc = f.libc || img.libcInit != 0 // Not for macOS's libSystem.

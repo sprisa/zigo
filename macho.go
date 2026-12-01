@@ -58,7 +58,7 @@ func readMachoImage(path, srcDir, zigLibDir string, exports []string, signatures
 		return nil, err
 	}
 	defer f.Close()
-	img := &image{auxvOffset: -1}
+	img := &image{auxvOffset: -1, sources: map[string]uint64{}}
 	var ranges []machoRange
 	for _, load := range f.Loads {
 		seg, ok := load.(*macho.Segment)
@@ -112,6 +112,9 @@ func readMachoImage(path, srcDir, zigLibDir string, exports []string, signatures
 			return nil, err
 		}
 		if err := readSignatures(d, o.address, exported, found); err != nil {
+			return nil, err
+		}
+		if err := img.readSourceFunctions(d, o.address); err != nil {
 			return nil, err
 		}
 	}
@@ -619,6 +622,8 @@ func (img *image) readMachoSymbols(f *macho.File, exports []string) []*machoObje
 			sizes[start] = s.Value
 			objects[len(objects)-1].functions[current] = start
 			current = ""
+		case s.Type&machoStab == 0 && s.Type&machoTypeMask == machoSection && strings.HasPrefix(name, sourcePrefix):
+			img.sources[name] = s.Value
 		case s.Type&machoStab != 0 || s.Type&machoTypeMask != machoSection || !isCode(s.Sect):
 		case strings.HasPrefix(name, "ltmp"):
 			// Where a section starts in an object, rather than a function.

@@ -32,8 +32,16 @@ type image struct {
 	// signatures are what the debug info has of exported functions'
 	// signatures, by name, if zigo reads them only to check them.
 	signatures map[string]export
-	// rowFuncs are its streams and bulk input functions, by symbol.
-	rowFuncs     map[string]*rowFunc
+	// rowFuncs are its streams and bulk input functions, by symbol, and
+	// functionsBySymbol are its pub functions.
+	rowFuncs          map[string]*rowFunc
+	functionsBySymbol map[string]*zigFunction
+	// sources are the addresses of a Debug build's pointers to the pub
+	// functions, by symbol. sourceFunctions are the functions, by name.
+	sources         map[string]uint64
+	sourceFunctions map[string]sourceFunction
+	typePositions   map[string]sourcePosition // By the name in debug info.
+
 	threadLocals *threadLocalSegment
 	// libcInit and threadInit are the addresses of libc's setup functions,
 	// or 0 without libc.
@@ -87,7 +95,7 @@ func readImage(path, srcDir, zigLibDir string, exports []string, signatures bool
 		return nil, err
 	}
 	defer f.Close()
-	img := &image{auxvOffset: -1}
+	img := &image{auxvOffset: -1, sources: map[string]uint64{}}
 
 	for _, p := range f.Progs {
 		switch p.Type {
@@ -154,7 +162,7 @@ func readImage(path, srcDir, zigLibDir string, exports []string, signatures bool
 		return nil, err
 	}
 	img.useSignatures(exported, found, signatures)
-	return img, nil
+	return img, img.readSourceFunctions(d, sameAddress)
 }
 
 // addressFunc returns where in the image the code at an address in debug info
@@ -289,6 +297,9 @@ func (img *image) readSymbols(f *elf.File, exports []string) error {
 		case elf.STT_OBJECT:
 			if s.Name == "zigo_auxv" && s.Size == auxvSlots*8 {
 				img.auxvOffset = int64(s.Value)
+			}
+			if strings.HasPrefix(s.Name, sourcePrefix) {
+				img.sources[s.Name] = s.Value
 			}
 		}
 	}

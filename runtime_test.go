@@ -43,7 +43,8 @@ func TestSimplify(t *testing.T) {
 }
 
 var allFeatures = []features{{}, {threadLocals: true}, {libc: true}, {threadLocals: true, libc: true}, {rows: true},
-	{threadLocals: true, libc: true, rows: true}}
+	{errors: true}, {values: true},
+	{threadLocals: true, libc: true, rows: true, errors: true, values: true}}
 
 // Each library's copy of the runtime has only what it needs, records where
 // it came from, and builds on every platform without zigo's module.
@@ -83,6 +84,8 @@ func TestRuntimeFiles(t *testing.T) {
 			"libc_linux.go":              f.libc,
 			"nolibc.go":                  true, // For macOS, whether or not Linux has libc.
 			"rows.go":                    f.rows,
+			"error.go":                   f.rows || f.errors,
+			"values.go":                  f.values,
 			"call_native.go":             true,
 			"system_darwin.go":           true,
 			"system_linux.go":            true,

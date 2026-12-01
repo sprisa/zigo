@@ -52,7 +52,7 @@ jobs:
       # Libraries' copies of the runtime leave out what they do not use.
       - name: Test each version of the runtime
         run: |
-          for tags in zigo_no_threadlocals zigo_no_libc zigo_no_rows zigo_no_threadlocals,zigo_no_libc,zigo_no_rows; do
+          for tags in zigo_no_threadlocals zigo_no_libc zigo_no_rows zigo_no_errors zigo_no_values zigo_no_threadlocals,zigo_no_libc,zigo_no_rows,zigo_no_errors,zigo_no_values; do
             go vet -tags "$tags" ./zig
             CGO_ENABLED=0 go test -count=1 -tags "$tags" ./zig
           done

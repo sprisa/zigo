@@ -127,7 +127,7 @@ func TestParseLogErrors(t *testing.T) {
 				}
 				errs = append(errs, err)
 			}
-			if n != before || len(errs) != 1 || !errors.Is(errs[0], c.want) || errs[0].Error() != "zig: "+string(c.want) {
+			if n != before || len(errs) != 1 || !errors.Is(errs[0], c.want) || errs[0].Error() != string(c.want) {
 				t.Errorf("%q after %d rows: %d rows, then %v", c.line, before, n, errs)
 			}
 		}
@@ -581,5 +581,27 @@ func BenchmarkForEach(b *testing.B) {
 			}
 			b.ReportMetric(float64(b.Elapsed().Nanoseconds())/float64(b.N)/1000, "ns/row")
 		})
+	}
+}
+
+// Errors that only streams and bulk input return have constants too.
+func TestErrorConstants(t *testing.T) {
+	requireZig(t)
+	for text, want := range map[string]error{
+		"1":                  ErrMissingTime,
+		"1 1.5":              ErrMissingSource,
+		"x 1.5 disk: full":   ErrInvalidCharacter,
+		"9 1.5 disk: full":   ErrUnknownLevel,
+		"256 1.5 disk: full": ErrOverflow,
+	} {
+		for _, err := range ParseLog(text) {
+			if err != want {
+				t.Errorf("parsing %q gives %v, want %v", text, err, want)
+			}
+		}
+	}
+	var totals Totals
+	if _, err := totals.Add(slices.Values([]Entry{{Level: 1, Source: "disk"}})); err != ErrEmptyMessage {
+		t.Errorf("adding an entry with no message gives %v", err)
 	}
 }

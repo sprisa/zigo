@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"go/ast"
 	"go/token"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -30,6 +31,9 @@ type rowFunc struct {
 	// Zig, for streams with text, or 0.
 	maxRows, heldSize uint64
 	row               *cType
+	// errors are the names of the errors it can return on any platform, or
+	// empty for anyerror.
+	errors []string
 }
 
 // symbol is the name of the function in the library.
@@ -49,25 +53,36 @@ func isRowSymbol(name string) bool {
 	return strings.HasPrefix(name, streamPrefix) || strings.HasPrefix(name, eachPrefix)
 }
 
-// readRowFuncs returns the streams and bulk input functions in an object
-// file, by symbol.
-func readRowFuncs(path string) (map[string]*rowFunc, error) {
+// readSchemas reads the descriptions in an object file, of its streams and
+// bulk input functions, and of its pub functions named with prefix.
+func (img *image) readSchemas(path, prefix string) error {
 	symbols, err := readObject(path)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	funcs := map[string]*rowFunc{}
+	img.rowFuncs, img.functionsBySymbol = map[string]*rowFunc{}, map[string]*zigFunction{}
 	for _, s := range symbols {
 		if !strings.HasPrefix(s.name, schemaPrefix) || s.undefined {
 			continue
 		}
+		if name, ok := strings.CutPrefix(s.name, schemaPrefix+"function_"); ok {
+			if !strings.HasPrefix(name, prefix) {
+				continue
+			}
+			fn, err := readFunction(string(s.data))
+			if err != nil {
+				return fmt.Errorf("%s: %w", s.name, err)
+			}
+			img.functionsBySymbol[fn.symbol()] = fn
+			continue
+		}
 		fn, err := readRowFunc(string(s.data))
 		if err != nil {
-			return nil, fmt.Errorf("%s: %w", s.name, err)
+			return fmt.Errorf("%s: %w", s.name, err)
 		}
-		funcs[fn.symbol()] = fn
+		img.rowFuncs[fn.symbol()] = fn
 	}
-	return funcs, nil
+	return nil
 }
 
 // readRowFunc reads what schemaText in rows.zig writes, and ignores anything
@@ -89,12 +104,18 @@ func readRowFunc(schema string) (*rowFunc, error) {
 	if numbers[3] == 0 || uint64(len(parts)-header) <= 3*numbers[3] {
 		return nil, errors.New("its description is malformed")
 	}
+	names := parts[header+3*numbers[3]:]
+	count, err := strconv.ParseUint(names[0], 10, 31)
+	if err != nil || uint64(len(names)) <= count+1 {
+		return nil, errors.New("its description is malformed")
+	}
 	f := &rowFunc{
 		input: parts[0] == "each", name: parts[1], source: parts[2], fails: parts[4] == "true",
 		maxRows: numbers[0], heldSize: numbers[1],
-		row: &cType{kind: cStruct, name: parts[3], align: 1},
+		row:    &cType{kind: cStruct, name: parts[3], align: 1},
+		errors: slices.Clone(names[1 : 1+count]),
 	}
-	if goName := exportedName(f.name, ""); !token.IsIdentifier(f.name) || !token.IsIdentifier(goName) || !token.IsExported(goName) {
+	if !isGoFunctionName(f.name) {
 		return nil, fmt.Errorf("%q does not make a Go function's name", f.name)
 	}
 	for field := parts[header : header+3*numbers[3]]; len(field) > 0; field = field[3:] {
@@ -149,9 +170,11 @@ func addRowFuncs(exports []export, funcs map[string]*rowFunc, images map[string]
 	}
 	for _, t := range builtTargets(images) {
 		for symbol, f := range funcs {
-			if other, ok := images[t.String()].rowFuncs[symbol]; !ok || other.shape() != f.shape() {
+			other, ok := images[t.String()].rowFuncs[symbol]
+			if !ok || other.shape() != f.shape() {
 				return fmt.Errorf("%s has different rows, or is missing, on %s", f.name, t)
 			}
+			f.errors = append(f.errors, other.errors...)
 		}
 	}
 	return nil

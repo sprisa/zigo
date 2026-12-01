@@ -50,14 +50,18 @@ func cachedObject(cacheDir, name string, t target, zigVersion string, source []b
 }
 
 // linkDarwin links objects into a dynamic library, which can use libSystem.
-// zig has stubs for that, so this works on any platform.
-func linkDarwin(work string, t target, objects []string) (string, error) {
+// zig has stubs for that, so this works on any platform. It also keeps the
+// hidden symbols in keep.
+func linkDarwin(work string, t target, objects, keep []string) (string, error) {
 	linked := filepath.Join(work, t.file()+".dylib")
 	args := []string{"build-lib", "-dynamic", "-target", t.zigTarget(true), "-OReleaseFast",
 		"-dead_strip", "-lc", "--name", "zigo", "-femit-bin=" + linked,
 		// This is its path by default, whose length would change where the
 		// code after it goes.
 		"-install_name", "zigo"}
+	for _, name := range keep {
+		args = append(args, "--force_undefined", "_"+name)
+	}
 	if err := run("", t.String()+" link", "zig", append(args, objects...)...); err != nil {
 		return "", err
 	}

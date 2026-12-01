@@ -19,8 +19,19 @@ type export struct {
 	// when functions have the same code, the compiler can keep one of them.
 	debugName string
 	zig       bool // Whether Zig compiled it, rather than a C compiler.
+	// position is where it is declared. For a pub function, it is not that of
+	// the C function that zigo made.
+	position sourcePosition
 
-	rows *rowFunc // For a stream or bulk input function, or nil.
+	rows     *rowFunc     // For a stream or bulk input function, or nil.
+	function *zigFunction // For a pub function, or nil.
+	// out is the type of a pub function's result from the debug info, if one
+	// of the C function's parameters is a pointer to it, or nil.
+	out *goType
+	// parameterNames are those of a pub function's own parameters, or empty
+	// if they are not known.
+	parameterNames []string
+	internal       bool // Whether only zigo's own code calls it.
 
 	unsupported string // Why zigo cannot call it, if it cannot.
 	// fastOn has whether each platform calls it without the scheduler
@@ -35,6 +46,8 @@ type export struct {
 type param struct {
 	name string
 	typ  goType
+	// pointee returns what a pointer points to.
+	pointee func() (goType, error)
 }
 
 // kind is how a value crosses the call boundary.
@@ -88,11 +101,22 @@ func (e export) fastOnSome() bool {
 
 // goName is e's name in Go. trim is removed from the front first.
 func (e export) goName(trim string) string {
-	if e.rows != nil {
-		return exportedName(e.rows.name, trim)
-	}
-	return exportedName(e.name, trim)
+	return exportedName(e.zigName(), trim)
 }
+
+// zigName is e's name in Zig, which is not its symbol's if zigo exported it.
+func (e export) zigName() string {
+	switch {
+	case e.rows != nil:
+		return e.rows.name
+	case e.function != nil:
+		return e.function.name
+	}
+	return e.name
+}
+
+// fails reports whether e is a pub function that can return an error.
+func (e export) fails() bool { return e.function != nil && e.function.fails }
 
 // registers returns how many argument registers t takes.
 func (t goType) registers() int {
@@ -122,6 +146,7 @@ func readSignatures(d *dwarf.Data, address addressFunc, exports []export, found 
 		byAddr[exports[i].addr] = append(byAddr[exports[i].addr], &exports[i])
 	}
 	zig := false
+	var unit debugUnit
 	r := d.Reader()
 	for {
 		entry, err := r.Next()
@@ -134,6 +159,7 @@ func readSignatures(d *dwarf.Data, address addressFunc, exports []export, found 
 		if entry.Tag == dwarf.TagCompileUnit {
 			producer, _ := entry.Val(dwarf.AttrProducer).(string)
 			zig = strings.HasPrefix(producer, "zig ")
+			unit = debugUnit{d: d, entry: entry}
 		}
 		if entry.Tag != dwarf.TagSubprogram {
 			continue
@@ -154,7 +180,12 @@ func readSignatures(d *dwarf.Data, address addressFunc, exports []export, found 
 		if err := readSignature(d, r, entry, &sig); err != nil {
 			sig.unsupported = err.Error()
 		}
+		position, err := unit.position(entry)
+		if err != nil {
+			return err
+		}
 		for _, e := range names {
+			e.position = position
 			e.params, e.result = slices.Clone(sig.params), sig.result
 			e.debugName, e.zig, e.unsupported = sig.debugName, zig, sig.unsupported
 		}
@@ -295,7 +326,8 @@ func readSignature(d *dwarf.Data, r *dwarf.Reader, entry *dwarf.Entry, e *export
 		if err != nil {
 			return fmt.Errorf("parameter %s: %w", name, err)
 		}
-		e.params = append(e.params, param{name: name, typ: gt})
+		pointee := func() (goType, error) { return pointeeType(d, off) }
+		e.params = append(e.params, param{name: name, typ: gt, pointee: pointee})
 	}
 	return nil
 }
