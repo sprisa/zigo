@@ -43,8 +43,8 @@ func TestSimplify(t *testing.T) {
 }
 
 var allFeatures = []features{{}, {threadLocals: true}, {libc: true}, {threadLocals: true, libc: true}, {rows: true},
-	{errors: true}, {values: true},
-	{threadLocals: true, libc: true, rows: true, errors: true, values: true}}
+	{errors: true}, {values: true}, {io: true}, {io: true, threadLocals: true},
+	{threadLocals: true, libc: true, rows: true, errors: true, values: true, io: true}}
 
 // Each library's copy of the runtime has only what it needs, records where
 // it came from, and builds on every platform without zigo's module.

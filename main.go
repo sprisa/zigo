@@ -145,6 +145,8 @@ var optimizeModes = []string{"ReleaseSafe", "ReleaseFast", "ReleaseSmall", "Debu
 // library is a Zig library built for every platform, ready to generate Go
 // code from.
 type library struct {
+	// layout is the one that the images have, so the runtime must have it.
+	layout layout
 	// name is the library's source, for generated files' headers.
 	name     string
 	zig      zigEnv
@@ -211,7 +213,7 @@ func generate(input, out, pkg string, o options, keep bool) error {
 	if impl["zigo_other.go"], err = otherSource(env.version, importPath, name, built, exports); err != nil {
 		return fmt.Errorf("formatting generated code: %w", err)
 	}
-	runtime, err := runtimeFiles(env.version, usedFeatures(images, exports), layout{stackSize: o.stackSize})
+	runtime, err := runtimeFiles(env.version, usedFeatures(images, exports), lib.layout)
 	if err != nil {
 		return fmt.Errorf("copying the runtime: %w", err)
 	}
@@ -537,7 +539,8 @@ func buildLibrary(input string, o options, keep bool) (*library, error) {
 		}
 		module = moduleName(o.add)
 	}
-	src, err := writeSupport(module, layout{stackSize: o.stackSize})
+	l := layout{stackSize: o.stackSize}
+	src, err := writeSupport(module, l)
 	if err != nil {
 		return nil, err
 	}
@@ -655,8 +658,15 @@ func buildLibrary(input string, o options, keep bool) (*library, error) {
 	if err := checkNames(exports, o.trim); err != nil {
 		return nil, err
 	}
+	if slices.ContainsFunc(exports, export.usesIO) {
+		if img := images[linuxAMD64.String()]; img != nil && img.threadLocals != nil {
+			return nil, fmt.Errorf("%s: zigo does not support threadlocal variables in libraries with functions that have a std.Io.\n"+
+				"It would have to change the thread pointer, which Go uses, each time that one waits.\n"+
+				"Use -platforms to choose others, such as -platforms linux/arm64,darwin", linuxAMD64)
+		}
+	}
 	exports, warnings := fastPath(exports, images, o.mode, o.fast)
-	return &library{name: name, zig: env, images: images, exports: exports, types: types, skips: skips,
+	return &library{name: name, zig: env, layout: l, images: images, exports: exports, types: types, skips: skips,
 		docs: docs, warnings: append(docs.warnings, warnings...)}, nil
 }
 

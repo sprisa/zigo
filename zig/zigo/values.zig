@@ -114,6 +114,7 @@ fn problemIn(comptime T: type, comptime direction: Direction, comptime outer: []
     @setEvalBranchQuota(branch_quota);
     for (outer) |O| if (O == T) return null;
     const unsupported = @typeName(T) ++ " is not supported";
+    if (T == std.Io) return "std.Io is only supported as a parameter of its own";
     return switch (@typeInfo(T)) {
         .bool => null,
         .int => |i| if (i.bits > 64) unsupported ++ "; use an integer of up to 64 bits" else null,
