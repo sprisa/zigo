@@ -84,4 +84,11 @@ const (
 
 	// Zig returned an error.
 	rowsFailed = 3
+
+	// Where the panic record has the state of a call that has a std.Io, which
+	// starts with Zig's stack pointer while it is paused.
+	ioTaskAt = 1624
+
+	// What a paused call has instead of whether it panicked, which is 0 or 1.
+	ioPaused = 2
 )

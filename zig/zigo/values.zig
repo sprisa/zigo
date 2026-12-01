@@ -29,8 +29,8 @@ pub const Memory = extern struct {
     /// The chunks that Go must free.
     chunks: ?*Chunk,
 
-    const Chunk = extern struct { previous: ?*Chunk, size: usize };
-    const min_chunk = 64 << 10;
+    pub const Chunk = extern struct { previous: ?*Chunk, size: usize };
+    pub const min_chunk = 64 << 10;
 
     pub fn allocator(m: *Memory) Allocator {
         return .{ .ptr = m, .vtable = &.{ .alloc = alloc, .resize = resize, .remap = remap, .free = free } };
@@ -53,7 +53,7 @@ pub const Memory = extern struct {
         };
     }
 
-    fn take(m: *Memory, len: usize, alignment: std.mem.Alignment) ?[*]u8 {
+    pub fn take(m: *Memory, len: usize, alignment: std.mem.Alignment) ?[*]u8 {
         const start = std.math.add(usize, m.next, alignment.toByteUnits() - 1) catch return null;
         const aligned = alignment.backward(start);
         if (aligned > m.end or len > m.end - aligned) return null;
@@ -62,7 +62,7 @@ pub const Memory = extern struct {
     }
 
     /// Only the last allocation can change size, or be used again.
-    fn resize(context: *anyopaque, memory: []u8, _: std.mem.Alignment, new_len: usize, _: usize) bool {
+    pub fn resize(context: *anyopaque, memory: []u8, _: std.mem.Alignment, new_len: usize, _: usize) bool {
         const m: *Memory = @ptrCast(@alignCast(context));
         const start = @intFromPtr(memory.ptr);
         if (start + memory.len != m.next) return new_len <= memory.len;
@@ -71,11 +71,11 @@ pub const Memory = extern struct {
         return true;
     }
 
-    fn remap(context: *anyopaque, memory: []u8, alignment: std.mem.Alignment, new_len: usize, ra: usize) ?[*]u8 {
+    pub fn remap(context: *anyopaque, memory: []u8, alignment: std.mem.Alignment, new_len: usize, ra: usize) ?[*]u8 {
         return if (resize(context, memory, alignment, new_len, ra)) memory.ptr else null;
     }
 
-    fn free(context: *anyopaque, memory: []u8, _: std.mem.Alignment, _: usize) void {
+    pub fn free(context: *anyopaque, memory: []u8, _: std.mem.Alignment, _: usize) void {
         const m: *Memory = @ptrCast(@alignCast(context));
         if (@intFromPtr(memory.ptr) + memory.len == m.next) m.next = @intFromPtr(memory.ptr);
     }
@@ -114,6 +114,7 @@ fn problemIn(comptime T: type, comptime direction: Direction, comptime outer: []
     @setEvalBranchQuota(branch_quota);
     for (outer) |O| if (O == T) return null;
     const unsupported = @typeName(T) ++ " is not supported";
+    if (T == std.Io) return "std.Io is only supported as a parameter of its own";
     return switch (@typeInfo(T)) {
         .bool => null,
         .int => |i| if (i.bits > 64) unsupported ++ "; use an integer of up to 64 bits" else null,

@@ -35,6 +35,11 @@ var functionsSource string
 //go:embed zig/zigo/values.zig
 var valuesSource string
 
+// ioSource is the part of that for functions that have a std.Io.
+//
+//go:embed zig/zigo/io.zig
+var ioSource string
+
 // memorySource is the source of the memory and string functions zigo
 // replaces.
 //
@@ -498,6 +503,7 @@ func writeSupport(module string, l layout) (string, error) {
 		// In a directory, for the names of its functions.
 		"zigo/functions.zig": functionsSource,
 		"zigo/values.zig":    valuesSource,
+		"zigo/io.zig":        ioSource,
 	}
 	h := sha256.New()
 	for _, name := range slices.Sorted(maps.Keys(files)) {

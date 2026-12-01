@@ -35,6 +35,8 @@ type zigFunction struct {
 	// is a pointer to where the result goes. If memory is set, its last is a
 	// zig.Memory.
 	fails, out, optional, memory bool
+	// canceled is whether it can return error.Canceled on any platform.
+	canceled bool
 	// errors are the names of the errors it can return on any platform, or
 	// empty for anyerror. They are sorted.
 	errors []string
@@ -63,7 +65,7 @@ func readFunction(description string) (*zigFunction, error) {
 		return nil, errDescription
 	}
 	f := &zigFunction{name: r.text(), types: r.text()}
-	f.fails, f.out, f.optional, f.memory = r.bool(), r.bool(), r.bool(), r.bool()
+	f.fails, f.out, f.optional, f.memory, f.canceled = r.bool(), r.bool(), r.bool(), r.bool(), r.bool()
 	f.errors = r.names()
 	described := r.parts
 	f.params = make([]valueParam, r.count())
@@ -120,6 +122,7 @@ func addFunctions(exports []export, skips []skipped, reference *image, images ma
 			case other.types != f.types || other.fails != f.fails || other.out != f.out || other.memory != f.memory:
 				problems[symbol] = fmt.Sprintf("its parameters or result are different on %s", t)
 			default:
+				f.canceled = f.canceled || other.canceled
 				for _, name := range other.errors {
 					found[name] = true
 				}
@@ -180,7 +183,7 @@ func (e *export) setFunction(f *zigFunction, source sourceFunction) (problem str
 		return &e.params[i-1]
 	}
 	for _, p := range f.params {
-		if p.mode == modeAllocator {
+		if !p.passed() {
 			continue
 		}
 		c := next()
@@ -376,18 +379,29 @@ func (s *source) errorConsts(errs []libraryError, typ string) ast.Decl {
 
 // doc is the Go function's documentation, from its comment in Zig, if any.
 // errs are all of the library's errors.
-func (f *zigFunction) doc(goName, comment string, errs []libraryError) []string {
+func (f *zigFunction) doc(goName, comment string, errs []libraryError, usesIO bool) []string {
 	errors := f.errorList(errs)
+	ended := ""
+	if usesIO && f.canceled {
+		ended = "If it is canceled because ctx ends, it returns ctx.Err()."
+	}
 	lines := goComment(goName, nameFirst(comment, f.name, goName))
 	if lines == nil {
 		text := fmt.Sprintf("%s calls the Zig function %s.", goName, f.name)
 		if errors != "" {
 			text += " It can return " + errors + "."
 		}
-		return wrapComment(text)
+		return wrapComment(strings.TrimSpace(text + " " + ended))
 	}
+	var more []string
 	if errors != "" {
-		lines = append(append(lines, ""), wrapComment(goName+" can return "+errors+".")...)
+		more = append(more, goName+" can return "+errors+".")
+	}
+	if ended != "" {
+		more = append(more, ended)
+	}
+	if more != nil {
+		lines = append(append(lines, ""), wrapComment(strings.Join(more, " "))...)
 	}
 	return lines
 }
