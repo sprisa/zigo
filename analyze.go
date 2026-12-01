@@ -544,6 +544,13 @@ func fastPath(exports []export, images map[string]*image, mode string, patterns 
 			e.bounded = false
 			continue
 		}
+		if e.usesIO() {
+			e.bounded, e.unboundedReason = false, "it has a std.Io, so it can wait"
+			if slices.ContainsFunc(patterns, func(p string) bool { return matchName(p, e.zigName()) }) {
+				warnings = append(warnings, fmt.Sprintf("%s uses the regular path, as it has a std.Io, so it can wait", e.zigName()))
+			}
+			continue
+		}
 		forced := mode == "fast" || slices.ContainsFunc(patterns, func(p string) bool { return matchName(p, e.zigName()) })
 		for _, t := range builtTargets(images) {
 			img := images[t.String()]

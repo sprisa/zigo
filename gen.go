@@ -413,6 +413,9 @@ func wrapperSource(zigVersion, pkg, importPath, lib string, exports []export, ty
 	errs := libraryErrors(exports, docs, taken)
 	return s.print(pkg, func() []ast.Decl {
 		var std []string
+		if slices.ContainsFunc(exports, export.usesIO) {
+			std = append(std, "context")
+		}
 		if hasRows {
 			std = append(std, "iter")
 		}
@@ -486,7 +489,7 @@ func (s *source) wrapper(e export, trim, comment string, errs []libraryError) *a
 	goName := e.goName(trim)
 	lines := goComment(goName, nameFirst(comment, e.name, goName))
 	if e.function != nil {
-		lines = e.function.doc(goName, comment, errs)
+		lines = e.function.doc(goName, comment, errs, e.usesIO())
 	} else if lines == nil {
 		lines = []string{fmt.Sprintf("%s calls the Zig function %s.", goName, e.name)}
 	}
@@ -510,8 +513,8 @@ func (s *source) wrapper(e export, trim, comment string, errs []libraryError) *a
 		args = append(args, ptr(x))
 	}
 	params := e.goParams()
-	for i, p := range params {
-		n := paramName(p.name, i)
+	for _, p := range params {
+		n := p.goName
 		types = append(types, p.typ.name)
 		fn.Type.Params.List = append(fn.Type.Params.List, &ast.Field{Names: []*ast.Ident{ident(n)}, Type: typeExpr(p.typ.name)})
 		switch p.mode {
@@ -565,6 +568,11 @@ func (s *source) wrapper(e export, trim, comment string, errs []libraryError) *a
 	if e.function != nil {
 		fn.Type.Params.List = joinParams(fn.Type.Params.List, types)
 	}
+	canceled := e.usesIO() && e.function.canceled
+	if e.usesIO() {
+		ctx := &ast.Field{Names: []*ast.Ident{ident(contextParam)}, Type: selector("context", "Context")}
+		fn.Type.Params.List = append([]*ast.Field{ctx}, fn.Type.Params.List...)
+	}
 	if e.hasOut() {
 		pointer(&ast.UnaryExpr{Op: token.AND, X: ident("zigoOut")})
 	}
@@ -589,7 +597,11 @@ func (s *source) wrapper(e export, trim, comment string, errs []libraryError) *a
 			list = append(list, &ast.BinaryExpr{X: r, Op: token.EQL, Y: intLit(0)})
 		}
 		if e.fails() {
-			list = append(list, callExpr(selector("zig", "ErrorNamed"), r))
+			err := callExpr(selector("zig", "ErrorNamed"), r)
+			if canceled {
+				err = callExpr(selector("zig", "CanceledBy"), ident(contextParam), err)
+			}
+			list = append(list, err)
 		}
 		return list
 	}
@@ -611,11 +623,11 @@ func (s *source) wrapper(e export, trim, comment string, errs []libraryError) *a
 			list = append(list, &ast.AssignStmt{Lhs: []ast.Expr{identAt(s.nl(), copier.Name)}, Tok: token.DEFINE,
 				Rhs: []ast.Expr{&ast.UnaryExpr{Op: token.AND, X: &ast.CompositeLit{Type: selector("zig", "Copier")}}}})
 		}
-		for i, p := range params {
+		for _, p := range params {
 			if !p.changed() {
 				continue
 			}
-			n := paramName(p.name, i)
+			n := p.goName
 			check := &ast.IfStmt{If: s.nl(), Cond: &ast.BinaryExpr{X: ident(n), Op: token.NEQ, Y: ident("nil")}, Body: &ast.BlockStmt{}}
 			check.Body.List = s.copyStmts(copier, p.valueParam.typ, pointedTo(ident(copyOf(n))), 0)
 			check.Body.List = append(check.Body.List, &ast.AssignStmt{
@@ -634,6 +646,10 @@ func (s *source) wrapper(e export, trim, comment string, errs []libraryError) *a
 	// call returns the statements that call it with a method, Call or Fast.
 	call := func(method string) []ast.Stmt {
 		invoke := func(pos token.Pos, args ...ast.Expr) *ast.CallExpr {
+			if e.usesIO() {
+				return callExpr(&ast.SelectorExpr{X: identAt(pos, "zigoLib"), Sel: ident("CallIO")},
+					append([]ast.Expr{ident(contextParam), selector(implDir, offsetName(e))}, args...)...)
+			}
 			return callExpr(&ast.SelectorExpr{X: identAt(pos, "zigoLib"), Sel: ident(fmt.Sprintf("%s%d", method, len(args)))},
 				append([]ast.Expr{selector(implDir, offsetName(e))}, args...)...)
 		}
@@ -665,19 +681,26 @@ func (s *source) wrapper(e export, trim, comment string, errs []libraryError) *a
 		start = append(start, &ast.DeclStmt{Decl: &ast.GenDecl{Tok: token.VAR, TokPos: s.nl(), Specs: []ast.Spec{spec}}})
 	}
 	if e.fails() {
-		check := &ast.IfStmt{If: s.nl(), Body: &ast.BlockStmt{},
-			Cond: &ast.UnaryExpr{Op: token.NOT, X: callExpr(selector("zigoLib", "Available"))}}
-		unsupported := &ast.ReturnStmt{Return: s.nl()}
-		if e.hasOut() {
-			unsupported.Results = append(unsupported.Results, ident("zigoOut"))
+		// fail returns err instead of making the call, if condition is true.
+		fail := func(condition, err ast.Expr) {
+			check := &ast.IfStmt{If: s.nl(), Cond: condition, Body: &ast.BlockStmt{}}
+			result := &ast.ReturnStmt{Return: s.nl()}
+			if e.hasOut() {
+				result.Results = append(result.Results, ident("zigoOut"))
+			}
+			if optional {
+				result.Results = append(result.Results, ident("false"))
+			}
+			result.Results = append(result.Results, err)
+			check.Body.List = []ast.Stmt{result}
+			check.Body.Rbrace = s.nl()
+			start = append(start, check)
 		}
-		if optional {
-			unsupported.Results = append(unsupported.Results, ident("false"))
+		fail(&ast.UnaryExpr{Op: token.NOT, X: callExpr(selector("zigoLib", "Available"))}, selector("zig", "ErrUnsupported"))
+		if canceled {
+			ended := func() ast.Expr { return callExpr(selector(contextParam, "Err")) }
+			fail(&ast.BinaryExpr{X: ended(), Op: token.NEQ, Y: ident("nil")}, ended())
 		}
-		unsupported.Results = append(unsupported.Results, selector("zig", "ErrUnsupported"))
-		check.Body.List = []ast.Stmt{unsupported}
-		check.Body.Rbrace = s.nl()
-		start = append(start, check)
 	}
 	if e.function != nil && e.function.memory {
 		start = append(start,
@@ -686,9 +709,9 @@ func (s *source) wrapper(e export, trim, comment string, errs []libraryError) *a
 			}},
 			&ast.DeferStmt{Defer: s.nl(), Call: callExpr(selector("zigoMemory", "Free"))})
 	}
-	for i, p := range params {
+	for _, p := range params {
 		if p.changed() {
-			n := paramName(p.name, i)
+			n := p.goName
 			start = append(start, &ast.AssignStmt{Lhs: []ast.Expr{identAt(s.nl(), copyOf(n))}, Tok: token.DEFINE,
 				Rhs: []ast.Expr{callExpr(selector("zig", "CopyOf"), ident(n))}})
 		}

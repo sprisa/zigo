@@ -12,7 +12,7 @@ import (
 
 func TestReadFunction(t *testing.T) {
 	description := func(parts ...string) string { return strings.Join(parts, "\x00") + "\x00" }
-	good := []string{"function", "list", "[]const u8, lib.Item__struct_12", "true", "true", "false", "true",
+	good := []string{"function", "list", "[]const u8, lib.Item__struct_12", "true", "true", "false", "true", "true",
 		"2", "NotFound", "a name",
 		"3", "allocator", "direct", "pointer", "struct", "lib.Item__struct_12", "32", "2", "ok", "0", "bool", "name", "8", "optional", "string",
 		"value", "slice", "enum", "lib.Phase", "uint8", "1", "waiting", "0"}
@@ -22,13 +22,13 @@ func TestReadFunction(t *testing.T) {
 			t.Fatalf("read a struct of 16 bytes as 32: %+v", f)
 		}
 	}
-	good[16] = "16"
+	good[17] = "16"
 	for _, after := range []string{"", "other\x00data"} {
 		f, err := readFunction(description(good...) + after)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if f.name != "list" || !f.fails || !f.out || f.optional || !f.memory || f.problem != "" ||
+		if f.name != "list" || !f.fails || !f.out || f.optional || !f.memory || !f.canceled || f.problem != "" ||
 			!slices.Equal(f.errors, []string{"NotFound", "a name"}) || len(f.params) != 3 {
 			t.Errorf("read %+v", f)
 		}
@@ -45,7 +45,7 @@ func TestReadFunction(t *testing.T) {
 	if f, err := readFunction(description("skip", "f", "it is generic")); err != nil || f.name != "f" || f.problem != "it is generic" {
 		t.Errorf("read %+v, %v", f, err)
 	}
-	if f, err := readFunction(description("function", "two words", "void", "false", "false", "false", "false", "0", "0", "direct")); err != nil ||
+	if f, err := readFunction(description("function", "two words", "void", "false", "false", "false", "false", "false", "0", "0", "direct")); err != nil ||
 		f.problem != `"two words" does not make a Go function's name` {
 		t.Errorf("read %+v, %v", f, err)
 	}
@@ -58,8 +58,8 @@ func TestReadFunction(t *testing.T) {
 		part int
 		to   string
 	}{
-		{0, "other"}, {3, "yes"}, {7, ""}, {7, "x"}, {7, "-1"}, {7, "99999999999999"}, {10, "40"}, {11, "other"}, {16, "24"}, {16, "x"},
-		{17, "3"}, {19, "1"}, {20, "complex128"}, {22, "4"}, {23, "outer"}, {25, "outer"}, {26, "list"}, {30, "1.5"},
+		{0, "other"}, {3, "yes"}, {7, "yes"}, {8, ""}, {8, "x"}, {8, "-1"}, {8, "99999999999999"}, {11, "40"}, {12, "other"}, {17, "24"}, {17, "x"},
+		{18, "3"}, {20, "1"}, {21, "complex128"}, {23, "4"}, {24, "outer"}, {26, "outer"}, {27, "list"}, {31, "1.5"},
 	} {
 		parts := slices.Clone(good)
 		parts[c.part] = c.to
