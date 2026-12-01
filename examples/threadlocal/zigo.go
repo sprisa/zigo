@@ -3,6 +3,9 @@
 package threadlocal
 
 import (
+	"runtime"
+	"unsafe"
+
 	"github.com/sprisa/zigo/examples/threadlocal/__zigo__"
 	"github.com/sprisa/zigo/examples/threadlocal/__zigo__/zig"
 )
@@ -14,6 +17,23 @@ var zigoLib = zig.New(__zigo__.Image)
 // Panic is the value of the Go panic that a panic in the library becomes. Its
 // ZigoPanic method is the same for every zigo library.
 type Panic = zig.Panic
+
+// Error is an error that the library returned: its name in Zig, such as
+// "OutOfMemory". To check for one, use errors.Is(err, Error("OutOfMemory")).
+type Error = zig.Error
+
+// Errors that the library's functions return. To check for one, use
+// errors.Is.
+const (
+	ErrZero = Error("Zero")
+)
+
+// ThreadlocalPair is the struct threadlocal.Pair.
+type ThreadlocalPair struct {
+	First  uint64
+	Second uint64
+	Name   [8]uint8
+}
 
 // Allocate and free n blocks with std.heap.smp_allocator, returning the sum
 // of their sizes.
@@ -31,6 +51,92 @@ func Bump() uint64 {
 		return uint64(zigoLib.Fast0(__zigo__.Fn_bump))
 	}
 	return uint64(zigoLib.Call0(__zigo__.Fn_bump))
+}
+
+// The same, with more parameters than there are registers for.
+func ManyPair(a, b, c, d, e, f, g uint64) ThreadlocalPair {
+	var zigoOut ThreadlocalPair
+	// Fast path where zigo proved it bounded, and regular path elsewhere: on
+	// darwin/amd64, it calls zigo.functions.exportFunction__struct_1.call,
+	// which is unbounded: it calls threadlocal.manyPair, which is unbounded:
+	// it calls through a register or memory.
+	if __zigo__.Fast_manyPair {
+		zigoArgs := struct {
+			a0 uint64
+			a1 uint64
+			a2 uint64
+			a3 uint64
+			a4 uint64
+			a5 uint64
+			a6 uint64
+			a7 unsafe.Pointer
+		}{
+			a0: a,
+			a1: b,
+			a2: c,
+			a3: d,
+			a4: e,
+			a5: f,
+			a6: g,
+			a7: unsafe.Pointer(&zigoOut),
+		}
+		zigoLib.FastBlock(__zigo__.Fn_manyPair, unsafe.Pointer(&zigoArgs))
+		runtime.KeepAlive(&zigoArgs)
+		return zigoOut
+	}
+	zigoArgs := struct {
+		a0 uint64
+		a1 uint64
+		a2 uint64
+		a3 uint64
+		a4 uint64
+		a5 uint64
+		a6 uint64
+		a7 unsafe.Pointer
+	}{
+		a0: a,
+		a1: b,
+		a2: c,
+		a3: d,
+		a4: e,
+		a5: f,
+		a6: g,
+		a7: unsafe.Pointer(&zigoOut),
+	}
+	zigoLib.CallBlock(__zigo__.Fn_manyPair, unsafe.Pointer(&zigoArgs))
+	runtime.KeepAlive(&zigoArgs)
+	return zigoOut
+}
+
+// Pair returns a struct that depends on threadlocal state, which Go has on its
+// stack.
+func Pair(n uint64) ThreadlocalPair {
+	var zigoOut ThreadlocalPair
+	// Fast path where zigo proved it bounded, and regular path elsewhere: on
+	// darwin/amd64, it calls threadlocal.pair, which is unbounded: it calls
+	// through a register or memory.
+	if __zigo__.Fast_pair {
+		zigoCall := struct {
+			a0 uintptr
+			a1 unsafe.Pointer
+			_  [4]uintptr
+		}{
+			a0: uintptr(n),
+			a1: unsafe.Pointer(&zigoOut),
+		}
+		zigoLib.FastArgs(__zigo__.Fn_pair, unsafe.Pointer(&zigoCall))
+		return zigoOut
+	}
+	zigoCall := struct {
+		a0 uintptr
+		a1 unsafe.Pointer
+		_  [4]uintptr
+	}{
+		a0: uintptr(n),
+		a1: unsafe.Pointer(&zigoOut),
+	}
+	zigoLib.CallArgs(__zigo__.Fn_pair, unsafe.Pointer(&zigoCall))
+	return zigoOut
 }
 
 // Panic after touching threadlocal state.
@@ -52,6 +158,28 @@ func ReadAndChange() uint64 {
 		return uint64(zigoLib.Fast0(__zigo__.Fn_read_and_change))
 	}
 	return uint64(zigoLib.Call0(__zigo__.Fn_read_and_change))
+}
+
+// The same as pair, in a regular call.
+//
+// SlowPair can return ErrZero.
+func SlowPair(n uint64) (ThreadlocalPair, error) {
+	var zigoOut ThreadlocalPair
+	if !zigoLib.Available() {
+		return zigoOut, zig.ErrUnsupported
+	}
+	// Regular path: on linux/amd64, it calls threadlocal.slowPair, which is
+	// unbounded: it loops.
+	zigoCall := struct {
+		a0 uintptr
+		a1 unsafe.Pointer
+		_  [4]uintptr
+	}{
+		a0: uintptr(n),
+		a1: unsafe.Pointer(&zigoOut),
+	}
+	zigoR := zigoLib.CallArgs(__zigo__.Fn_slowPair, unsafe.Pointer(&zigoCall))
+	return zigoOut, zig.ErrorNamed(zigoR)
 }
 
 // Write the current thread's ID, from std.Thread.getCurrentId, which

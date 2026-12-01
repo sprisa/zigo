@@ -11,11 +11,14 @@ func Ptr(p unsafe.Pointer) uintptr {
 	return uintptr(p)
 }
 
-func (l *Library) call(fn, a0, a1, a2, a3, a4, a5 uintptr) uintptr {
+// Heap returns p.
+func Heap(p unsafe.Pointer) unsafe.Pointer { return p }
+
+func (l *Library) call(fn uintptr, a *callArgs) uintptr {
 	panic(ErrUnsupported)
 }
 
-func (l *Library) fastCall(fn, a0, a1, a2, a3, a4, a5 uintptr) uintptr {
+func (l *Library) fastCall(fn uintptr, a *callArgs) uintptr {
 	panic(ErrUnsupported)
 }
 

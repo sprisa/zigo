@@ -39,6 +39,7 @@ const (
 	ErrFailed      = Error("Failed")
 	ErrNotFound    = Error("NotFound")
 	ErrOutOfMemory = Error("OutOfMemory")
+	ErrSame        = Error("Same")
 	ErrWrong       = Error("Wrong")
 	ErrZero        = Error("Zero")
 )
@@ -183,11 +184,39 @@ type Diagnostics struct {
 	Calls uint32
 }
 
+// ValuesSums is the struct values.Sums.
+type ValuesSums struct {
+	Sum     uint64
+	Product uint64
+	Text    [16]uint8
+}
+
+// ValuesMixed is the struct values.Mixed.
+type ValuesMixed struct {
+	Text    string
+	Empty   string
+	Numbers []uint32
+	None    []uint32
+	Missing []uint32
+	Maybe   *uint64
+	N       uint64
+}
+
 // AddArrays calls the Zig function addArrays.
 func AddArrays(a, b [4]uint32) [4]uint32 {
 	var zigoOut [4]uint32
 	// Fast path: zigo proved it bounded.
-	zigoLib.Fast3(__zigo__.Fn_addArrays, zig.Ptr(unsafe.Pointer(&a)), zig.Ptr(unsafe.Pointer(&b)), zig.Ptr(unsafe.Pointer(&zigoOut)))
+	zigoCall := struct {
+		a0 uintptr
+		a1 uintptr
+		a2 unsafe.Pointer
+		_  [3]uintptr
+	}{
+		a0: zig.Ptr(unsafe.Pointer(&a)),
+		a1: zig.Ptr(unsafe.Pointer(&b)),
+		a2: unsafe.Pointer(&zigoOut),
+	}
+	zigoLib.FastArgs(__zigo__.Fn_addArrays, unsafe.Pointer(&zigoCall))
 	runtime.KeepAlive(&a)
 	runtime.KeepAlive(&b)
 	return zigoOut
@@ -237,7 +266,17 @@ func Apply(function unsafe.Pointer, n uint32) (uint32, error) {
 	}
 	// Regular path: on linux/amd64, it calls values.apply, which is unbounded:
 	// it calls through a register or memory.
-	zigoR := zigoLib.Call3(__zigo__.Fn_apply, zig.Ptr(function), uintptr(n), zig.Ptr(unsafe.Pointer(&zigoOut)))
+	zigoCall := struct {
+		a0 uintptr
+		a1 uintptr
+		a2 unsafe.Pointer
+		_  [3]uintptr
+	}{
+		a0: zig.Ptr(function),
+		a1: uintptr(n),
+		a2: unsafe.Pointer(&zigoOut),
+	}
+	zigoR := zigoLib.CallArgs(__zigo__.Fn_apply, unsafe.Pointer(&zigoCall))
 	runtime.KeepAlive(function)
 	return zigoOut, zig.ErrorNamed(zigoR)
 }
@@ -280,7 +319,17 @@ func Describe(handle unsafe.Pointer) ([]byte, error) {
 	defer zigoMemory.Free()
 	// Regular path: on linux/amd64, it calls values.describe, which is
 	// unbounded: it calls through a register or memory.
-	zigoR := zigoLib.Call3(__zigo__.Fn_describe, zig.Ptr(handle), zig.Ptr(unsafe.Pointer(&zigoOut)), zig.Ptr(zigoMemory.Pointer()))
+	zigoCall := struct {
+		a0 uintptr
+		a1 unsafe.Pointer
+		a2 uintptr
+		_  [3]uintptr
+	}{
+		a0: zig.Ptr(handle),
+		a1: unsafe.Pointer(&zigoOut),
+		a2: zig.Ptr(zigoMemory.Pointer()),
+	}
+	zigoR := zigoLib.CallArgs(__zigo__.Fn_describe, unsafe.Pointer(&zigoCall))
 	zig.CopySlice(&zigoOut)
 	runtime.KeepAlive(handle)
 	return zigoOut, zig.ErrorNamed(zigoR)
@@ -297,9 +346,19 @@ func Echo(value Supported) Supported {
 	var zigoOut Supported
 	zigoMemory := zig.NewMemory(zigoLib, __zigo__.Fn_zigo_free_memory)
 	defer zigoMemory.Free()
-	// Regular path: on linux/amd64, it calls zigo.values.write__func_238,
+	// Regular path: on linux/amd64, it calls zigo.values.write__func_250,
 	// which is unbounded: it loops.
-	zigoLib.Call3(__zigo__.Fn_echo, zig.Ptr(unsafe.Pointer(&value)), zig.Ptr(unsafe.Pointer(&zigoOut)), zig.Ptr(zigoMemory.Pointer()))
+	zigoCall := struct {
+		a0 uintptr
+		a1 unsafe.Pointer
+		a2 uintptr
+		_  [3]uintptr
+	}{
+		a0: zig.Ptr(unsafe.Pointer(&value)),
+		a1: unsafe.Pointer(&zigoOut),
+		a2: zig.Ptr(zigoMemory.Pointer()),
+	}
+	zigoLib.CallArgs(__zigo__.Fn_echo, unsafe.Pointer(&zigoCall))
 	zigoCopier := &zig.Copier{}
 	zigoCopySupported(zigoCopier, &zigoOut)
 	runtime.KeepAlive(&value)
@@ -315,7 +374,17 @@ func EchoAll(values []Supported) ([]Supported, error) {
 	zigoMemory := zig.NewMemory(zigoLib, __zigo__.Fn_zigo_free_memory)
 	defer zigoMemory.Free()
 	// Regular path: on linux/amd64, it loops.
-	zigoR := zigoLib.Call3(__zigo__.Fn_echoAll, zig.Ptr(unsafe.Pointer(&values)), zig.Ptr(unsafe.Pointer(&zigoOut)), zig.Ptr(zigoMemory.Pointer()))
+	zigoCall := struct {
+		a0 uintptr
+		a1 unsafe.Pointer
+		a2 uintptr
+		_  [3]uintptr
+	}{
+		a0: zig.Ptr(unsafe.Pointer(&values)),
+		a1: unsafe.Pointer(&zigoOut),
+		a2: zig.Ptr(zigoMemory.Pointer()),
+	}
+	zigoR := zigoLib.CallArgs(__zigo__.Fn_echoAll, unsafe.Pointer(&zigoCall))
 	zigoCopier := &zig.Copier{}
 	zig.CopySlice(&zigoOut)
 	for i := range zigoOut {
@@ -330,9 +399,19 @@ func EchoOptional(value *Supported) (Supported, bool) {
 	var zigoOut Supported
 	zigoMemory := zig.NewMemory(zigoLib, __zigo__.Fn_zigo_free_memory)
 	defer zigoMemory.Free()
-	// Regular path: on linux/amd64, it calls zigo.values.write__func_238,
+	// Regular path: on linux/amd64, it calls zigo.values.write__func_250,
 	// which is unbounded: it loops.
-	zigoR := zigoLib.Call3(__zigo__.Fn_echoOptional, zig.Ptr(unsafe.Pointer(value)), zig.Ptr(unsafe.Pointer(&zigoOut)), zig.Ptr(zigoMemory.Pointer()))
+	zigoCall := struct {
+		a0 uintptr
+		a1 unsafe.Pointer
+		a2 uintptr
+		_  [3]uintptr
+	}{
+		a0: zig.Ptr(unsafe.Pointer(value)),
+		a1: unsafe.Pointer(&zigoOut),
+		a2: zig.Ptr(zigoMemory.Pointer()),
+	}
+	zigoR := zigoLib.CallArgs(__zigo__.Fn_echoOptional, unsafe.Pointer(&zigoCall))
 	zigoCopier := &zig.Copier{}
 	zigoCopySupported(zigoCopier, &zigoOut)
 	runtime.KeepAlive(value)
@@ -344,7 +423,7 @@ func EchoPointer(value, other *Supported) {
 	zigoMemory := zig.NewMemory(zigoLib, __zigo__.Fn_zigo_free_memory)
 	defer zigoMemory.Free()
 	zigoNewValue := zig.CopyOf(value)
-	// Regular path: on linux/amd64, it calls zigo.values.write__func_238,
+	// Regular path: on linux/amd64, it calls zigo.values.write__func_250,
 	// which is unbounded: it loops.
 	zigoLib.Call3(__zigo__.Fn_echoPointer, zig.Ptr(unsafe.Pointer(zigoNewValue)), zig.Ptr(unsafe.Pointer(other)), zig.Ptr(zigoMemory.Pointer()))
 	zigoCopier := &zig.Copier{}
@@ -378,7 +457,19 @@ func Fields(text string) ([]string, error) {
 	zigoMemory := zig.NewMemory(zigoLib, __zigo__.Fn_zigo_free_memory)
 	defer zigoMemory.Free()
 	// Regular path: on linux/amd64, it loops.
-	zigoR := zigoLib.Call4(__zigo__.Fn_fields, zig.Ptr(unsafe.Pointer(unsafe.StringData(text))), uintptr(len(text)), zig.Ptr(unsafe.Pointer(&zigoOut)), zig.Ptr(zigoMemory.Pointer()))
+	zigoCall := struct {
+		a0 uintptr
+		a1 uintptr
+		a2 unsafe.Pointer
+		a3 uintptr
+		_  [2]uintptr
+	}{
+		a0: zig.Ptr(unsafe.Pointer(unsafe.StringData(text))),
+		a1: uintptr(len(text)),
+		a2: unsafe.Pointer(&zigoOut),
+		a3: zig.Ptr(zigoMemory.Pointer()),
+	}
+	zigoR := zigoLib.CallArgs(__zigo__.Fn_fields, unsafe.Pointer(&zigoCall))
 	zigoCopier := &zig.Copier{}
 	zig.CopySlice(&zigoOut)
 	for i := range zigoOut {
@@ -396,7 +487,19 @@ func FillBuffer(buffer *Buffer, char uint8) string {
 	// Regular path: on linux/amd64, it calls zigo.values.Memory.alloc, which
 	// is unbounded: it calls compiler_rt.fastMemset, which is unbounded: it
 	// loops.
-	zigoLib.Call4(__zigo__.Fn_fillBuffer, zig.Ptr(unsafe.Pointer(buffer)), uintptr(char), zig.Ptr(unsafe.Pointer(&zigoOut)), zig.Ptr(zigoMemory.Pointer()))
+	zigoCall := struct {
+		a0 uintptr
+		a1 uintptr
+		a2 unsafe.Pointer
+		a3 uintptr
+		_  [2]uintptr
+	}{
+		a0: zig.Ptr(unsafe.Pointer(buffer)),
+		a1: uintptr(char),
+		a2: unsafe.Pointer(&zigoOut),
+		a3: zig.Ptr(zigoMemory.Pointer()),
+	}
+	zigoLib.CallArgs(__zigo__.Fn_fillBuffer, unsafe.Pointer(&zigoCall))
 	zigoCopier := &zig.Copier{}
 	zigoCopier.String(&zigoOut)
 	runtime.KeepAlive(buffer)
@@ -414,7 +517,21 @@ func Find(snapshots []Snapshot, id string) (Snapshot, bool, error) {
 	zigoMemory := zig.NewMemory(zigoLib, __zigo__.Fn_zigo_free_memory)
 	defer zigoMemory.Free()
 	// Regular path: on linux/amd64, it loops.
-	zigoR := zigoLib.Call5(__zigo__.Fn_find, zig.Ptr(unsafe.Pointer(&snapshots)), zig.Ptr(unsafe.Pointer(unsafe.StringData(id))), uintptr(len(id)), zig.Ptr(unsafe.Pointer(&zigoOut)), zig.Ptr(zigoMemory.Pointer()))
+	zigoCall := struct {
+		a0 uintptr
+		a1 uintptr
+		a2 uintptr
+		a3 unsafe.Pointer
+		a4 uintptr
+		_  [1]uintptr
+	}{
+		a0: zig.Ptr(unsafe.Pointer(&snapshots)),
+		a1: zig.Ptr(unsafe.Pointer(unsafe.StringData(id))),
+		a2: uintptr(len(id)),
+		a3: unsafe.Pointer(&zigoOut),
+		a4: zig.Ptr(zigoMemory.Pointer()),
+	}
+	zigoR := zigoLib.CallArgs(__zigo__.Fn_find, unsafe.Pointer(&zigoCall))
 	zigoCopier := &zig.Copier{}
 	zigoCopySnapshot(zigoCopier, &zigoOut)
 	runtime.KeepAlive(&snapshots)
@@ -435,7 +552,15 @@ func GrowBlock() (uint, error) {
 	defer zigoMemory.Free()
 	// Regular path: on linux/amd64, it calls values.growBlock, which is
 	// unbounded: it calls through a register or memory.
-	zigoR := zigoLib.Call2(__zigo__.Fn_growBlock, zig.Ptr(unsafe.Pointer(&zigoOut)), zig.Ptr(zigoMemory.Pointer()))
+	zigoCall := struct {
+		a0 unsafe.Pointer
+		a1 uintptr
+		_  [4]uintptr
+	}{
+		a0: unsafe.Pointer(&zigoOut),
+		a1: zig.Ptr(zigoMemory.Pointer()),
+	}
+	zigoR := zigoLib.CallArgs(__zigo__.Fn_growBlock, unsafe.Pointer(&zigoCall))
 	return zigoOut, zig.ErrorNamed(zigoR)
 }
 
@@ -455,7 +580,17 @@ func InlineText(value *Inline) string {
 	// Regular path: on linux/amd64, it calls zigo.values.Memory.alloc, which
 	// is unbounded: it calls compiler_rt.fastMemset, which is unbounded: it
 	// loops.
-	zigoLib.Call3(__zigo__.Fn_inlineText, zig.Ptr(unsafe.Pointer(value)), zig.Ptr(unsafe.Pointer(&zigoOut)), zig.Ptr(zigoMemory.Pointer()))
+	zigoCall := struct {
+		a0 uintptr
+		a1 unsafe.Pointer
+		a2 uintptr
+		_  [3]uintptr
+	}{
+		a0: zig.Ptr(unsafe.Pointer(value)),
+		a1: unsafe.Pointer(&zigoOut),
+		a2: zig.Ptr(zigoMemory.Pointer()),
+	}
+	zigoLib.CallArgs(__zigo__.Fn_inlineText, unsafe.Pointer(&zigoCall))
 	zigoCopier := &zig.Copier{}
 	zigoCopier.String(&zigoOut)
 	runtime.KeepAlive(value)
@@ -472,9 +607,19 @@ func InlineTexts(value *Inline) ([]string, bool, error) {
 	}
 	zigoMemory := zig.NewMemory(zigoLib, __zigo__.Fn_zigo_free_memory)
 	defer zigoMemory.Free()
-	// Regular path: on linux/amd64, it calls zigo.values.write__func_185,
+	// Regular path: on linux/amd64, it calls zigo.values.write__func_142,
 	// which is unbounded: it loops.
-	zigoR := zigoLib.Call3(__zigo__.Fn_inlineTexts, zig.Ptr(unsafe.Pointer(value)), zig.Ptr(unsafe.Pointer(&zigoOut)), zig.Ptr(zigoMemory.Pointer()))
+	zigoCall := struct {
+		a0 uintptr
+		a1 unsafe.Pointer
+		a2 uintptr
+		_  [3]uintptr
+	}{
+		a0: zig.Ptr(unsafe.Pointer(value)),
+		a1: unsafe.Pointer(&zigoOut),
+		a2: zig.Ptr(zigoMemory.Pointer()),
+	}
+	zigoR := zigoLib.CallArgs(__zigo__.Fn_inlineTexts, unsafe.Pointer(&zigoCall))
 	zigoCopier := &zig.Copier{}
 	zig.CopySlice(&zigoOut)
 	for i := range zigoOut {
@@ -488,7 +633,7 @@ func InlineTexts(value *Inline) ([]string, bool, error) {
 func IsNull(text *string, list []Inner, number *uint32, inner, innerPointer *Inner) uint8 {
 	zigoMemory := zig.NewMemory(zigoLib, __zigo__.Fn_zigo_free_memory)
 	defer zigoMemory.Free()
-	// Regular path: on linux/amd64, it calls zigo.values.read__func_129, which
+	// Regular path: on linux/amd64, it calls zigo.values.read__func_149, which
 	// is unbounded: it loops.
 	zigoR := zigoLib.Call6(__zigo__.Fn_isNull, zig.Ptr(unsafe.Pointer(text)), zig.Ptr(unsafe.Pointer(&list)), zig.Ptr(unsafe.Pointer(number)), zig.Ptr(unsafe.Pointer(inner)), zig.Ptr(unsafe.Pointer(innerPointer)), zig.Ptr(zigoMemory.Pointer()))
 	runtime.KeepAlive(text)
@@ -505,7 +650,17 @@ func LastBufferText(buffers []Buffer) LastBufferTextResult {
 	zigoMemory := zig.NewMemory(zigoLib, __zigo__.Fn_zigo_free_memory)
 	defer zigoMemory.Free()
 	// Regular path: on linux/amd64, it loops.
-	zigoLib.Call3(__zigo__.Fn_lastBufferText, zig.Ptr(unsafe.Pointer(&buffers)), zig.Ptr(unsafe.Pointer(&zigoOut)), zig.Ptr(zigoMemory.Pointer()))
+	zigoCall := struct {
+		a0 uintptr
+		a1 unsafe.Pointer
+		a2 uintptr
+		_  [3]uintptr
+	}{
+		a0: zig.Ptr(unsafe.Pointer(&buffers)),
+		a1: unsafe.Pointer(&zigoOut),
+		a2: zig.Ptr(zigoMemory.Pointer()),
+	}
+	zigoLib.CallArgs(__zigo__.Fn_lastBufferText, unsafe.Pointer(&zigoCall))
 	zigoCopier := &zig.Copier{}
 	zigoCopyLastBufferTextResult(zigoCopier, &zigoOut)
 	runtime.KeepAlive(&buffers)
@@ -517,9 +672,19 @@ func LeftOf(right Right) Left {
 	var zigoOut Left
 	zigoMemory := zig.NewMemory(zigoLib, __zigo__.Fn_zigo_free_memory)
 	defer zigoMemory.Free()
-	// Regular path: on linux/amd64, it calls zigo.values.write__func_218,
+	// Regular path: on linux/amd64, it calls zigo.values.write__func_234,
 	// which is unbounded: it loops.
-	zigoLib.Call3(__zigo__.Fn_leftOf, zig.Ptr(unsafe.Pointer(&right)), zig.Ptr(unsafe.Pointer(&zigoOut)), zig.Ptr(zigoMemory.Pointer()))
+	zigoCall := struct {
+		a0 uintptr
+		a1 unsafe.Pointer
+		a2 uintptr
+		_  [3]uintptr
+	}{
+		a0: zig.Ptr(unsafe.Pointer(&right)),
+		a1: unsafe.Pointer(&zigoOut),
+		a2: zig.Ptr(zigoMemory.Pointer()),
+	}
+	zigoLib.CallArgs(__zigo__.Fn_leftOf, unsafe.Pointer(&zigoCall))
 	zigoCopier := &zig.Copier{}
 	zigoCopyLeft(zigoCopier, &zigoOut)
 	runtime.KeepAlive(&right)
@@ -538,7 +703,22 @@ func List(dir string, options Options, diagnostics *Diagnostics) ([]Snapshot, er
 	defer zigoMemory.Free()
 	zigoNewDiagnostics := zig.CopyOf(diagnostics)
 	// Regular path: on linux/amd64, it loops.
-	zigoR := zigoLib.Call6(__zigo__.Fn_list, zig.Ptr(unsafe.Pointer(unsafe.StringData(dir))), uintptr(len(dir)), zig.Ptr(unsafe.Pointer(&options)), zig.Ptr(unsafe.Pointer(zigoNewDiagnostics)), zig.Ptr(unsafe.Pointer(&zigoOut)), zig.Ptr(zigoMemory.Pointer()))
+	zigoCall := struct {
+		a0 uintptr
+		a1 uintptr
+		a2 uintptr
+		a3 uintptr
+		a4 unsafe.Pointer
+		a5 uintptr
+	}{
+		a0: zig.Ptr(unsafe.Pointer(unsafe.StringData(dir))),
+		a1: uintptr(len(dir)),
+		a2: zig.Ptr(unsafe.Pointer(&options)),
+		a3: zig.Ptr(unsafe.Pointer(zigoNewDiagnostics)),
+		a4: unsafe.Pointer(&zigoOut),
+		a5: zig.Ptr(zigoMemory.Pointer()),
+	}
+	zigoR := zigoLib.CallArgs(__zigo__.Fn_list, unsafe.Pointer(&zigoCall))
 	zigoCopier := &zig.Copier{}
 	if diagnostics != nil {
 		zigoCopyDiagnostics(zigoCopier, zigoNewDiagnostics)
@@ -562,9 +742,21 @@ func MakeTree(depth, width uint8) (Node, error) {
 	}
 	zigoMemory := zig.NewMemory(zigoLib, __zigo__.Fn_zigo_free_memory)
 	defer zigoMemory.Free()
-	// Regular path: on linux/amd64, it calls zigo.values.write__func_234,
+	// Regular path: on linux/amd64, it calls zigo.values.write__func_246,
 	// which is unbounded: it loops.
-	zigoR := zigoLib.Call4(__zigo__.Fn_makeTree, uintptr(depth), uintptr(width), zig.Ptr(unsafe.Pointer(&zigoOut)), zig.Ptr(zigoMemory.Pointer()))
+	zigoCall := struct {
+		a0 uintptr
+		a1 uintptr
+		a2 unsafe.Pointer
+		a3 uintptr
+		_  [2]uintptr
+	}{
+		a0: uintptr(depth),
+		a1: uintptr(width),
+		a2: unsafe.Pointer(&zigoOut),
+		a3: zig.Ptr(zigoMemory.Pointer()),
+	}
+	zigoR := zigoLib.CallArgs(__zigo__.Fn_makeTree, unsafe.Pointer(&zigoCall))
 	zigoCopier := &zig.Copier{}
 	zigoCopyNode(zigoCopier, &zigoOut)
 	return zigoOut, zig.ErrorNamed(zigoR)
@@ -573,7 +765,7 @@ func MakeTree(depth, width uint8) (Node, error) {
 // ManyBool calls the Zig function manyBool.
 func ManyBool(a, b, c, d, e, f, g uint64) bool {
 	// Fast path: zigo proved it bounded.
-	zigoArgs := &struct {
+	zigoArgs := struct {
 		a0 uint64
 		a1 uint64
 		a2 uint64
@@ -591,8 +783,8 @@ func ManyBool(a, b, c, d, e, f, g uint64) bool {
 		a5: f,
 		a6: g,
 	}
-	zigoLib.Fast1(__zigo__.Fn_manyBool, zig.Ptr(unsafe.Pointer(zigoArgs)))
-	runtime.KeepAlive(zigoArgs)
+	zigoLib.FastBlock(__zigo__.Fn_manyBool, unsafe.Pointer(&zigoArgs))
+	runtime.KeepAlive(&zigoArgs)
 	return zigoArgs.r
 }
 
@@ -602,7 +794,7 @@ func ManyCheck(a, b, c, d, e, f, g uint64) error {
 		return zig.ErrUnsupported
 	}
 	// Fast path: zigo proved it bounded.
-	zigoArgs := &struct {
+	zigoArgs := struct {
 		a0 uint64
 		a1 uint64
 		a2 uint64
@@ -620,15 +812,15 @@ func ManyCheck(a, b, c, d, e, f, g uint64) error {
 		a5: f,
 		a6: g,
 	}
-	zigoLib.Fast1(__zigo__.Fn_manyCheck, zig.Ptr(unsafe.Pointer(zigoArgs)))
-	runtime.KeepAlive(zigoArgs)
+	zigoLib.FastBlock(__zigo__.Fn_manyCheck, unsafe.Pointer(&zigoArgs))
+	runtime.KeepAlive(&zigoArgs)
 	return zig.ErrorNamed(uintptr(zigoArgs.r))
 }
 
 // ManyFloat calls the Zig function manyFloat.
 func ManyFloat(a, b, c, d, e, f uint64, g float32) float32 {
 	// Fast path: zigo proved it bounded.
-	zigoArgs := &struct {
+	zigoArgs := struct {
 		a0 uint64
 		a1 uint64
 		a2 uint64
@@ -646,15 +838,15 @@ func ManyFloat(a, b, c, d, e, f uint64, g float32) float32 {
 		a5: f,
 		a6: g,
 	}
-	zigoLib.Fast1(__zigo__.Fn_manyFloat, zig.Ptr(unsafe.Pointer(zigoArgs)))
-	runtime.KeepAlive(zigoArgs)
+	zigoLib.FastBlock(__zigo__.Fn_manyFloat, unsafe.Pointer(&zigoArgs))
+	runtime.KeepAlive(&zigoArgs)
 	return zigoArgs.r
 }
 
 // ManyLevel calls the Zig function manyLevel.
 func ManyLevel(a, b, c, d, e, f uint64, level Level) Level {
 	// Fast path: zigo proved it bounded.
-	zigoArgs := &struct {
+	zigoArgs := struct {
 		a0 uint64
 		a1 uint64
 		a2 uint64
@@ -672,8 +864,8 @@ func ManyLevel(a, b, c, d, e, f uint64, level Level) Level {
 		a5: f,
 		a6: int16(level),
 	}
-	zigoLib.Fast1(__zigo__.Fn_manyLevel, zig.Ptr(unsafe.Pointer(zigoArgs)))
-	runtime.KeepAlive(zigoArgs)
+	zigoLib.FastBlock(__zigo__.Fn_manyLevel, unsafe.Pointer(&zigoArgs))
+	runtime.KeepAlive(&zigoArgs)
 	return Level(zigoArgs.r)
 }
 
@@ -685,7 +877,7 @@ func ManyOptional(a, b, c, d, e, f uint64, g string) (string, bool, error) {
 		return zigoOut, false, zig.ErrUnsupported
 	}
 	// Fast path: zigo proved it bounded.
-	zigoArgs := &struct {
+	zigoArgs := struct {
 		a0    uint64
 		a1    uint64
 		a2    uint64
@@ -703,15 +895,115 @@ func ManyOptional(a, b, c, d, e, f uint64, g string) (string, bool, error) {
 		a3:    d,
 		a4:    e,
 		a5:    f,
-		a6:    unsafe.Pointer(unsafe.StringData(g)),
+		a6:    zig.Heap(unsafe.Pointer(unsafe.StringData(g))),
 		a6Len: uintptr(len(g)),
 		a7:    unsafe.Pointer(&zigoOut),
 	}
-	zigoLib.Fast1(__zigo__.Fn_manyOptional, zig.Ptr(unsafe.Pointer(zigoArgs)))
+	zigoLib.FastBlock(__zigo__.Fn_manyOptional, unsafe.Pointer(&zigoArgs))
 	zigoCopier := &zig.Copier{}
 	zigoCopier.String(&zigoOut)
-	runtime.KeepAlive(zigoArgs)
+	runtime.KeepAlive(&zigoArgs)
 	return zigoOut, uintptr(zigoArgs.r) == 0, zig.ErrorNamed(uintptr(zigoArgs.r))
+}
+
+// The same, with more parameters than there are registers for.
+//
+// ManyPieces can return ErrOutOfMemory or ErrWrong.
+func ManyPieces(a, b, c uint64, text string, d uint64) ([]string, error) {
+	var zigoOut []string
+	if !zigoLib.Available() {
+		return zigoOut, zig.ErrUnsupported
+	}
+	zigoMemory := zig.NewMemory(zigoLib, __zigo__.Fn_zigo_free_memory)
+	defer zigoMemory.Free()
+	// Regular path: on linux/amd64, it calls
+	// zigo.functions.exportFunction__struct_70.call, which is unbounded: it
+	// calls zigo.values.write__func_142, which is unbounded: it loops.
+	zigoArgs := struct {
+		a0    uint64
+		a1    uint64
+		a2    uint64
+		a3    unsafe.Pointer
+		a3Len uintptr
+		a4    uint64
+		a5    unsafe.Pointer
+		a6    unsafe.Pointer
+		r     uint
+	}{
+		a0:    a,
+		a1:    b,
+		a2:    c,
+		a3:    zig.Heap(unsafe.Pointer(unsafe.StringData(text))),
+		a3Len: uintptr(len(text)),
+		a4:    d,
+		a5:    unsafe.Pointer(&zigoOut),
+		a6:    zigoMemory.Pointer(),
+	}
+	zigoLib.CallBlock(__zigo__.Fn_manyPieces, unsafe.Pointer(&zigoArgs))
+	zigoCopier := &zig.Copier{}
+	zig.CopySlice(&zigoOut)
+	for i := range zigoOut {
+		zigoCopier.String(&zigoOut[i])
+	}
+	runtime.KeepAlive(&zigoArgs)
+	return zigoOut, zig.ErrorNamed(uintptr(zigoArgs.r))
+}
+
+// Has more parameters than there are registers for.
+func ManySums(a, b, c, d, e, f, g uint32) ValuesSums {
+	var zigoOut ValuesSums
+	// Fast path: zigo proved it bounded.
+	zigoArgs := struct {
+		a0 uint32
+		a1 uint32
+		a2 uint32
+		a3 uint32
+		a4 uint32
+		a5 uint32
+		a6 uint32
+		a7 unsafe.Pointer
+	}{
+		a0: a,
+		a1: b,
+		a2: c,
+		a3: d,
+		a4: e,
+		a5: f,
+		a6: g,
+		a7: unsafe.Pointer(&zigoOut),
+	}
+	zigoLib.FastBlock(__zigo__.Fn_manySums, unsafe.Pointer(&zigoArgs))
+	runtime.KeepAlive(&zigoArgs)
+	return zigoOut
+}
+
+// Mixed returns some of everything, in a fast or regular call.
+func Mixed(text string, n uint64) ValuesMixed {
+	var zigoOut ValuesMixed
+	zigoMemory := zig.NewMemory(zigoLib, __zigo__.Fn_zigo_free_memory)
+	defer zigoMemory.Free()
+	// Regular path: on linux/amd64, it calls zigo.values.Memory.alloc, which
+	// is unbounded: it calls compiler_rt.fastMemset, which is unbounded: it
+	// loops.
+	zigoCall := struct {
+		a0 uintptr
+		a1 uintptr
+		a2 uintptr
+		a3 unsafe.Pointer
+		a4 uintptr
+		_  [1]uintptr
+	}{
+		a0: zig.Ptr(unsafe.Pointer(unsafe.StringData(text))),
+		a1: uintptr(len(text)),
+		a2: uintptr(n),
+		a3: unsafe.Pointer(&zigoOut),
+		a4: zig.Ptr(zigoMemory.Pointer()),
+	}
+	zigoLib.CallArgs(__zigo__.Fn_mixed, unsafe.Pointer(&zigoCall))
+	zigoCopier := &zig.Copier{}
+	zigoCopyValuesMixed(zigoCopier, &zigoOut)
+	runtime.KeepAlive(text)
+	return zigoOut
 }
 
 // Parameters called what generated code uses must still work.
@@ -729,8 +1021,8 @@ func Names(new, out *Diagnostics, memory *uint8, copier []Inner, i *Diagnostics,
 	zigoNewI := zig.CopyOf(i)
 	// Regular path: on linux/amd64, it calls
 	// zigo.functions.exportFunction__struct_65.call, which is unbounded: it
-	// calls zigo.values.read__func_130, which is unbounded: it loops.
-	zigoArgs := &struct {
+	// calls zigo.values.read__func_150, which is unbounded: it loops.
+	zigoArgs := struct {
 		a0 unsafe.Pointer
 		a1 unsafe.Pointer
 		a2 unsafe.Pointer
@@ -741,16 +1033,16 @@ func Names(new, out *Diagnostics, memory *uint8, copier []Inner, i *Diagnostics,
 		a7 unsafe.Pointer
 		r  uint
 	}{
-		a0: unsafe.Pointer(zigoNewNew),
-		a1: unsafe.Pointer(zigoNewOut),
-		a2: unsafe.Pointer(memory),
-		a3: unsafe.Pointer(&copier),
-		a4: unsafe.Pointer(zigoNewI),
-		a5: unsafe.Pointer(&r),
+		a0: zig.Heap(unsafe.Pointer(zigoNewNew)),
+		a1: zig.Heap(unsafe.Pointer(zigoNewOut)),
+		a2: zig.Heap(unsafe.Pointer(memory)),
+		a3: zig.Heap(unsafe.Pointer(&copier)),
+		a4: zig.Heap(unsafe.Pointer(zigoNewI)),
+		a5: zig.Heap(unsafe.Pointer(&r)),
 		a6: unsafe.Pointer(&zigoOut),
 		a7: zigoMemory.Pointer(),
 	}
-	zigoLib.Call1(__zigo__.Fn_names, zig.Ptr(unsafe.Pointer(zigoArgs)))
+	zigoLib.CallBlock(__zigo__.Fn_names, unsafe.Pointer(&zigoArgs))
 	zigoCopier := &zig.Copier{}
 	if new != nil {
 		zigoCopyDiagnostics(zigoCopier, zigoNewNew)
@@ -765,7 +1057,7 @@ func Names(new, out *Diagnostics, memory *uint8, copier []Inner, i *Diagnostics,
 		*i = *zigoNewI
 	}
 	zigoCopyInner(zigoCopier, &zigoOut)
-	runtime.KeepAlive(zigoArgs)
+	runtime.KeepAlive(&zigoArgs)
 	return zigoOut, uintptr(zigoArgs.r) == 0, zig.ErrorNamed(uintptr(zigoArgs.r))
 }
 
@@ -773,7 +1065,15 @@ func Names(new, out *Diagnostics, memory *uint8, copier []Inner, i *Diagnostics,
 func Next(phase Phase) (Phase, bool) {
 	var zigoOut Phase
 	// Fast path: zigo proved it bounded.
-	zigoR := zigoLib.Fast2(__zigo__.Fn_next, uintptr(phase), zig.Ptr(unsafe.Pointer(&zigoOut)))
+	zigoCall := struct {
+		a0 uintptr
+		a1 unsafe.Pointer
+		_  [4]uintptr
+	}{
+		a0: uintptr(phase),
+		a1: unsafe.Pointer(&zigoOut),
+	}
+	zigoR := zigoLib.FastArgs(__zigo__.Fn_next, unsafe.Pointer(&zigoCall))
 	return zigoOut, zigoR == 0
 }
 
@@ -787,7 +1087,17 @@ func Numbers(count uint) ([]uint64, error) {
 	defer zigoMemory.Free()
 	// Regular path: on linux/amd64, it calls values.numbers, which is
 	// unbounded: it calls through a register or memory.
-	zigoR := zigoLib.Call3(__zigo__.Fn_numbers, uintptr(count), zig.Ptr(unsafe.Pointer(&zigoOut)), zig.Ptr(zigoMemory.Pointer()))
+	zigoCall := struct {
+		a0 uintptr
+		a1 unsafe.Pointer
+		a2 uintptr
+		_  [3]uintptr
+	}{
+		a0: uintptr(count),
+		a1: unsafe.Pointer(&zigoOut),
+		a2: zig.Ptr(zigoMemory.Pointer()),
+	}
+	zigoR := zigoLib.CallArgs(__zigo__.Fn_numbers, unsafe.Pointer(&zigoCall))
 	zig.CopySlice(&zigoOut)
 	return zigoOut, zig.ErrorNamed(zigoR)
 }
@@ -801,7 +1111,15 @@ func Open(n uint32) (uintptr, error) {
 	// Regular path: on linux/amd64, it calls values.open, which is unbounded:
 	// it calls heap.PageAllocator.alloc, which is unbounded: it makes a system
 	// call.
-	zigoR := zigoLib.Call2(__zigo__.Fn_open, uintptr(n), zig.Ptr(unsafe.Pointer(&zigoOut)))
+	zigoCall := struct {
+		a0 uintptr
+		a1 unsafe.Pointer
+		_  [4]uintptr
+	}{
+		a0: uintptr(n),
+		a1: unsafe.Pointer(&zigoOut),
+	}
+	zigoR := zigoLib.CallArgs(__zigo__.Fn_open, unsafe.Pointer(&zigoCall))
 	return zigoOut, zig.ErrorNamed(zigoR)
 }
 
@@ -813,7 +1131,17 @@ func OptionalBufferText(buffer *Buffer) (string, bool) {
 	// Regular path: on linux/amd64, it calls zigo.values.Memory.alloc, which
 	// is unbounded: it calls compiler_rt.fastMemset, which is unbounded: it
 	// loops.
-	zigoR := zigoLib.Call3(__zigo__.Fn_optionalBufferText, zig.Ptr(unsafe.Pointer(buffer)), zig.Ptr(unsafe.Pointer(&zigoOut)), zig.Ptr(zigoMemory.Pointer()))
+	zigoCall := struct {
+		a0 uintptr
+		a1 unsafe.Pointer
+		a2 uintptr
+		_  [3]uintptr
+	}{
+		a0: zig.Ptr(unsafe.Pointer(buffer)),
+		a1: unsafe.Pointer(&zigoOut),
+		a2: zig.Ptr(zigoMemory.Pointer()),
+	}
+	zigoR := zigoLib.CallArgs(__zigo__.Fn_optionalBufferText, unsafe.Pointer(&zigoCall))
 	zigoCopier := &zig.Copier{}
 	zigoCopier.String(&zigoOut)
 	runtime.KeepAlive(buffer)
@@ -824,7 +1152,15 @@ func OptionalBufferText(buffer *Buffer) (string, bool) {
 func OptionalNumbers(which uint8) ([]uint16, bool) {
 	var zigoOut []uint16
 	// Fast path: zigo proved it bounded.
-	zigoR := zigoLib.Fast2(__zigo__.Fn_optionalNumbers, uintptr(which), zig.Ptr(unsafe.Pointer(&zigoOut)))
+	zigoCall := struct {
+		a0 uintptr
+		a1 unsafe.Pointer
+		_  [4]uintptr
+	}{
+		a0: uintptr(which),
+		a1: unsafe.Pointer(&zigoOut),
+	}
+	zigoR := zigoLib.FastArgs(__zigo__.Fn_optionalNumbers, unsafe.Pointer(&zigoCall))
 	zig.CopySlice(&zigoOut)
 	return zigoOut, zigoR == 0
 }
@@ -838,7 +1174,15 @@ func OptionalText(which uint8) (string, bool, error) {
 		return zigoOut, false, zig.ErrUnsupported
 	}
 	// Fast path: zigo proved it bounded.
-	zigoR := zigoLib.Fast2(__zigo__.Fn_optionalText, uintptr(which), zig.Ptr(unsafe.Pointer(&zigoOut)))
+	zigoCall := struct {
+		a0 uintptr
+		a1 unsafe.Pointer
+		_  [4]uintptr
+	}{
+		a0: uintptr(which),
+		a1: unsafe.Pointer(&zigoOut),
+	}
+	zigoR := zigoLib.FastArgs(__zigo__.Fn_optionalText, unsafe.Pointer(&zigoCall))
 	zigoCopier := &zig.Copier{}
 	zigoCopier.String(&zigoOut)
 	return zigoOut, zigoR == 0, zig.ErrorNamed(zigoR)
@@ -855,6 +1199,41 @@ func PanicAfterAllocating(size uint) error {
 	// Regular path: on linux/amd64, it calls values.panicAfterAllocating,
 	// which is unbounded: it calls through a register or memory.
 	return zig.ErrorNamed(zigoLib.Call2(__zigo__.Fn_panicAfterAllocating, uintptr(size), zig.Ptr(zigoMemory.Pointer())))
+}
+
+// Pieces returns the parts of text between spaces, which point into it. Some can be
+// empty.
+//
+// Pieces can return ErrOutOfMemory.
+func Pieces(text string) ([]string, error) {
+	var zigoOut []string
+	if !zigoLib.Available() {
+		return zigoOut, zig.ErrUnsupported
+	}
+	zigoMemory := zig.NewMemory(zigoLib, __zigo__.Fn_zigo_free_memory)
+	defer zigoMemory.Free()
+	// Regular path: on linux/amd64, it calls zigo.values.write__func_142,
+	// which is unbounded: it loops.
+	zigoCall := struct {
+		a0 uintptr
+		a1 uintptr
+		a2 unsafe.Pointer
+		a3 uintptr
+		_  [2]uintptr
+	}{
+		a0: zig.Ptr(unsafe.Pointer(unsafe.StringData(text))),
+		a1: uintptr(len(text)),
+		a2: unsafe.Pointer(&zigoOut),
+		a3: zig.Ptr(zigoMemory.Pointer()),
+	}
+	zigoR := zigoLib.CallArgs(__zigo__.Fn_pieces, unsafe.Pointer(&zigoCall))
+	zigoCopier := &zig.Copier{}
+	zig.CopySlice(&zigoOut)
+	for i := range zigoOut {
+		zigoCopier.String(&zigoOut[i])
+	}
+	runtime.KeepAlive(text)
+	return zigoOut, zig.ErrorNamed(zigoR)
 }
 
 // Makes a struct refer to itself, and to another.
@@ -887,7 +1266,21 @@ func Repeat(text string, count uint) ([]byte, error) {
 	defer zigoMemory.Free()
 	// Regular path: on linux/amd64, it calls values.repeat, which is
 	// unbounded: it calls through a register or memory.
-	zigoR := zigoLib.Call5(__zigo__.Fn_repeat, zig.Ptr(unsafe.Pointer(unsafe.StringData(text))), uintptr(len(text)), uintptr(count), zig.Ptr(unsafe.Pointer(&zigoOut)), zig.Ptr(zigoMemory.Pointer()))
+	zigoCall := struct {
+		a0 uintptr
+		a1 uintptr
+		a2 uintptr
+		a3 unsafe.Pointer
+		a4 uintptr
+		_  [1]uintptr
+	}{
+		a0: zig.Ptr(unsafe.Pointer(unsafe.StringData(text))),
+		a1: uintptr(len(text)),
+		a2: uintptr(count),
+		a3: unsafe.Pointer(&zigoOut),
+		a4: zig.Ptr(zigoMemory.Pointer()),
+	}
+	zigoR := zigoLib.CallArgs(__zigo__.Fn_repeat, unsafe.Pointer(&zigoCall))
 	zig.CopySlice(&zigoOut)
 	runtime.KeepAlive(text)
 	return zigoOut, zig.ErrorNamed(zigoR)
@@ -899,11 +1292,45 @@ func RightOf(left Left) (Right, bool) {
 	zigoMemory := zig.NewMemory(zigoLib, __zigo__.Fn_zigo_free_memory)
 	defer zigoMemory.Free()
 	// Regular path: on linux/amd64, it loops.
-	zigoR := zigoLib.Call3(__zigo__.Fn_rightOf, zig.Ptr(unsafe.Pointer(&left)), zig.Ptr(unsafe.Pointer(&zigoOut)), zig.Ptr(zigoMemory.Pointer()))
+	zigoCall := struct {
+		a0 uintptr
+		a1 unsafe.Pointer
+		a2 uintptr
+		_  [3]uintptr
+	}{
+		a0: zig.Ptr(unsafe.Pointer(&left)),
+		a1: unsafe.Pointer(&zigoOut),
+		a2: zig.Ptr(zigoMemory.Pointer()),
+	}
+	zigoR := zigoLib.CallArgs(__zigo__.Fn_rightOf, unsafe.Pointer(&zigoCall))
 	zigoCopier := &zig.Copier{}
 	zigoCopyRight(zigoCopier, &zigoOut)
 	runtime.KeepAlive(&left)
 	return zigoOut, zigoR == 0
+}
+
+// The same, as a regular call, and fails if they are the same.
+//
+// SlowSums can return ErrSame.
+func SlowSums(a, b uint32) (ValuesSums, error) {
+	var zigoOut ValuesSums
+	if !zigoLib.Available() {
+		return zigoOut, zig.ErrUnsupported
+	}
+	// Regular path: on linux/amd64, it calls values.slowSums, which is
+	// unbounded: it loops.
+	zigoCall := struct {
+		a0 uintptr
+		a1 uintptr
+		a2 unsafe.Pointer
+		_  [3]uintptr
+	}{
+		a0: uintptr(a),
+		a1: uintptr(b),
+		a2: unsafe.Pointer(&zigoOut),
+	}
+	zigoR := zigoLib.CallArgs(__zigo__.Fn_slowSums, unsafe.Pointer(&zigoCall))
+	return zigoOut, zig.ErrorNamed(zigoR)
 }
 
 // Allocates blocks in many ways, and checks their contents.
@@ -918,8 +1345,36 @@ func StressAllocator(seed uint64) (uint64, error) {
 	defer zigoMemory.Free()
 	// Regular path: on linux/amd64, it calls values.stressAllocator, which is
 	// unbounded: it loops.
-	zigoR := zigoLib.Call3(__zigo__.Fn_stressAllocator, uintptr(seed), zig.Ptr(unsafe.Pointer(&zigoOut)), zig.Ptr(zigoMemory.Pointer()))
+	zigoCall := struct {
+		a0 uintptr
+		a1 unsafe.Pointer
+		a2 uintptr
+		_  [3]uintptr
+	}{
+		a0: uintptr(seed),
+		a1: unsafe.Pointer(&zigoOut),
+		a2: zig.Ptr(zigoMemory.Pointer()),
+	}
+	zigoR := zigoLib.CallArgs(__zigo__.Fn_stressAllocator, unsafe.Pointer(&zigoCall))
 	return zigoOut, zig.ErrorNamed(zigoR)
+}
+
+// Has no pointers, and is short enough for a fast call.
+func Sums(a, b uint32) ValuesSums {
+	var zigoOut ValuesSums
+	// Fast path: zigo proved it bounded.
+	zigoCall := struct {
+		a0 uintptr
+		a1 uintptr
+		a2 unsafe.Pointer
+		_  [3]uintptr
+	}{
+		a0: uintptr(a),
+		a1: uintptr(b),
+		a2: unsafe.Pointer(&zigoOut),
+	}
+	zigoLib.FastArgs(__zigo__.Fn_sums, unsafe.Pointer(&zigoCall))
+	return zigoOut
 }
 
 // Trim returns part of Go's own memory.
@@ -927,7 +1382,17 @@ func Trim(text string) string {
 	var zigoOut string
 	// Regular path: on linux/amd64, it calls values.trim, which is unbounded:
 	// it loops.
-	zigoLib.Call3(__zigo__.Fn_trim, zig.Ptr(unsafe.Pointer(unsafe.StringData(text))), uintptr(len(text)), zig.Ptr(unsafe.Pointer(&zigoOut)))
+	zigoCall := struct {
+		a0 uintptr
+		a1 uintptr
+		a2 unsafe.Pointer
+		_  [3]uintptr
+	}{
+		a0: zig.Ptr(unsafe.Pointer(unsafe.StringData(text))),
+		a1: uintptr(len(text)),
+		a2: unsafe.Pointer(&zigoOut),
+	}
+	zigoLib.CallArgs(__zigo__.Fn_trim, unsafe.Pointer(&zigoCall))
 	zigoCopier := &zig.Copier{}
 	zigoCopier.String(&zigoOut)
 	runtime.KeepAlive(text)
@@ -1021,6 +1486,17 @@ func zigoCopyNode(c *zig.Copier, v *Node) {
 	for i := range v.Children {
 		zigoCopyNode(c, &v.Children[i])
 	}
+}
+
+// zigoCopyValuesMixed copies what v points to, which Zig owns, to Go's
+// memory.
+func zigoCopyValuesMixed(c *zig.Copier, v *ValuesMixed) {
+	c.String(&v.Text)
+	c.String(&v.Empty)
+	zig.CopySlice(&v.Numbers)
+	zig.CopySlice(&v.None)
+	zig.CopySlice(&v.Missing)
+	zig.CopyPointer(&v.Maybe)
 }
 
 // zigoCopyInline copies what v points to, which Zig owns, to Go's memory.

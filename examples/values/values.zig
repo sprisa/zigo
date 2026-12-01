@@ -458,3 +458,71 @@ pub fn cancel(canceled: *struct { flag: std.atomic.Value(bool) }) void {
 pub fn change(values: []Inner) void {
     for (values) |*v| v.small = true;
 }
+
+// Results that Go has on its stack until it copies them, or that point into
+// what it passes.
+
+/// Returns the parts of text between spaces, which point into it. Some can be
+/// empty.
+pub fn pieces(gpa: std.mem.Allocator, text: []const u8) ![]const []const u8 {
+    var found: std.ArrayList([]const u8) = .empty;
+    var parts = std.mem.splitScalar(u8, text, ' ');
+    while (parts.next()) |part| try found.append(gpa, part);
+    return found.items;
+}
+
+/// The same, with more parameters than there are registers for.
+pub fn manyPieces(a: u64, b: u64, c: u64, gpa: std.mem.Allocator, text: []const u8, d: u64) ![]const []const u8 {
+    if (a + b + c != d) return error.Wrong;
+    return pieces(gpa, text);
+}
+
+pub const Mixed = struct {
+    text: []const u8,
+    empty: []const u8,
+    numbers: []const u32,
+    none: []const u32,
+    missing: ?[]const u32,
+    maybe: ?u64,
+    n: u64,
+};
+
+const primes = [_]u32{ 2, 3, 5, 7 };
+
+/// Returns some of everything, in a fast or regular call.
+pub fn mixed(text: []const u8, n: u64) Mixed {
+    return .{
+        .text = text,
+        .empty = text[0..0],
+        .numbers = primes[0..@min(n, primes.len)],
+        .none = &.{},
+        .missing = null,
+        .maybe = n,
+        .n = n,
+    };
+}
+
+pub const Sums = struct { sum: u64, product: u64, text: [16]u8 };
+
+/// Has no pointers, and is short enough for a fast call.
+pub fn sums(a: u32, b: u32) Sums {
+    return .{ .sum = @as(u64, a) + b, .product = @as(u64, a) * b, .text = @splat(@truncate(a)) };
+}
+
+/// The same, as a regular call, and fails if they are the same.
+pub fn slowSums(a: u32, b: u32) error{Same}!Sums {
+    if (a == b) return error.Same;
+    var result = sums(0, b);
+    for (0..a) |_| {
+        result.sum += 1;
+        result.product += b;
+        std.mem.doNotOptimizeAway(&result);
+    }
+    result.text = @splat(@truncate(a));
+    return result;
+}
+
+/// Has more parameters than there are registers for.
+pub fn manySums(a: u32, b: u32, c: u32, d: u32, e: u32, f: u32, g: u32) Sums {
+    return sums(a + b + c + d, e + f + g);
+}

@@ -50,18 +50,18 @@ func prepareThreadLocalVars(tl *ThreadLocals, mem []byte) error {
 }
 
 // callOn runs the function at address fn on stack s.
-func (l *Library) callOn(s *stack, fn, a0, a1, a2, a3, a4, a5 uintptr) (r, panicked uintptr) {
+func (l *Library) callOn(s *stack, fn uintptr, a *callArgs) (r, panicked uintptr) {
 	s.prepareThreadLocals(l)
-	return callInSyscall(fn, a0, a1, a2, a3, a4, a5, s.top)
+	return callInSyscall(fn, a, s.top)
 }
 
 // canFastCall reports whether fast calls into the library work.
 func (l *Library) canFastCall() bool { return true }
 
 // fastCallOn is callOn for fast calls.
-func (l *Library) fastCallOn(s *stack, fn, a0, a1, a2, a3, a4, a5 uintptr) (r, panicked uintptr) {
+func (l *Library) fastCallOn(s *stack, fn uintptr, a *callArgs) (r, panicked uintptr) {
 	s.prepareThreadLocals(l)
-	return ccall(fn, a0, a1, a2, a3, a4, a5, s.top)
+	return ccallArgs(fn, a, s.top)
 }
 
 // checkThreadLocals reports a problem with an image's threadlocal variables.
