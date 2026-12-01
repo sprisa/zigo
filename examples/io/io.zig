@@ -175,23 +175,42 @@ pub fn cancelProtected(io: Io, nanoseconds: u64) u32 {
     var unused: u32 = 0;
     io.futexWaitTimeout(u32, &unused, 0, .{ .duration = .{ .raw = .fromMilliseconds(1), .clock = .awake } }) catch return 4;
     if (io.swapCancelProtection(old) != .blocked) return 5;
-    if (io.checkCancel()) |_| return 6 else |_| {}
+    // It can be canceled after that, rather than before.
+    if (!untilCanceled(io)) return 6;
     return 0;
 }
 
+pub const CleanUpStep = enum(u32) { none, waiting, cleaning, done };
+
+var clean_up_step: std.atomic.Value(CleanUpStep) = .init(.none);
+
 /// Cleans up after it is canceled, and then says that it was.
 pub fn cleanUp(io: Io, nanoseconds: u64) Cancelable!void {
+    clean_up_step.store(.waiting, .release);
     sleep(io, 1000 * std.time.ns_per_s) catch |err| {
         const old = io.swapCancelProtection(.blocked);
         defer _ = io.swapCancelProtection(old);
+        clean_up_step.store(.cleaning, .release);
         try sleep(io, nanoseconds);
+        clean_up_step.store(.done, .release);
         return err;
     };
 }
 
-fn sleepTask(io: Io, canceled: *u32) Cancelable!void {
+/// Returns how far cleanUp got, and sets it to next.
+pub fn swapCleanUpStep(next: CleanUpStep) CleanUpStep {
+    return clean_up_step.swap(next, .acq_rel);
+}
+
+pub fn cleanUpStepNow() CleanUpStep {
+    return clean_up_step.load(.acquire);
+}
+
+const Counter = std.atomic.Value(u32);
+
+fn sleepTask(io: Io, canceled: *Counter) Cancelable!void {
     io.sleep(.fromSeconds(1000), .awake) catch |err| {
-        canceled.* += 1;
+        _ = canceled.fetchAdd(1, .monotonic);
         return err;
     };
 }
@@ -199,33 +218,33 @@ fn sleepTask(io: Io, canceled: *u32) Cancelable!void {
 /// A group ignores that its functions were canceled, but each of them must
 /// be, and then the caller.
 pub fn cancelGroup(io: Io) u32 {
-    var canceled: u32 = 0;
+    var canceled: Counter = .init(0);
     var group: Io.Group = .init;
     for (0..3) |_| group.async(io, sleepTask, .{ io, &canceled });
-    group.await(io) catch return if (canceled == 3) 0 else 1;
-    if (canceled != 3) return 2;
+    group.await(io) catch return if (canceled.load(.monotonic) == 3) 0 else 1;
+    if (canceled.load(.monotonic) != 3) return 2;
     if (io.checkCancel()) |_| return 3 else |_| {}
     // Canceled already, so this group's is not.
     group.async(io, checkTask, .{ io, &canceled });
     group.await(io) catch return 4;
-    if (canceled != 3) return 5;
+    if (canceled.load(.monotonic) != 3) return 5;
     io.checkCancel() catch return 6;
     return 0;
 }
 
-fn checkTask(io: Io, canceled: *u32) Cancelable!void {
+fn checkTask(io: Io, canceled: *Counter) Cancelable!void {
     io.checkCancel() catch |err| {
-        canceled.* += 1;
+        _ = canceled.fetchAdd(1, .monotonic);
         return err;
     };
 }
 
 /// What awaits a function gets its error, so only that says it was canceled.
 pub fn cancelAsync(io: Io) u32 {
-    var canceled: u32 = 0;
+    var canceled: Counter = .init(0);
     var future = io.async(sleepTask, .{ io, &canceled });
     if (future.await(io)) |_| return 1 else |_| {}
-    if (canceled != 1) return 2;
+    if (canceled.load(.monotonic) != 1) return 2;
     io.checkCancel() catch return 3;
     return 0;
 }
@@ -250,31 +269,31 @@ fn square(n: u64) u64 {
     return n * n;
 }
 
-fn addSquare(n: u64, sum: *u64) void {
-    sum.* += n * n;
+fn addSquare(n: u64, sum: *std.atomic.Value(u64)) void {
+    _ = sum.fetchAdd(n * n, .monotonic);
 }
 
-/// Adds the squares of the numbers up to n, with functions that could run at
-/// the same time.
+/// Adds the squares of the numbers up to n, with functions that can run at
+/// the same time. So what they share must be safe for that.
 pub fn sumOfSquares(io: Io, n: u64) Cancelable!u64 {
     var first = io.async(square, .{n});
     defer _ = first.cancel(io);
-    var sum: u64 = 0;
+    var sum: std.atomic.Value(u64) = .init(0);
     var group: Io.Group = .init;
     defer group.cancel(io);
     for (1..n) |i| group.async(io, addSquare, .{ i, &sum });
     try group.await(io);
-    return sum + first.await(io);
+    return sum.load(.monotonic) + first.await(io);
 }
 
-/// This needs a function to run at the same time.
+/// This needs a function to run at the same time. examples/tasks has more.
 pub fn concurrent(io: Io) Io.ConcurrentError!u64 {
     var future = try io.concurrent(square, .{3});
     return future.await(io);
 }
 
 pub fn groupConcurrent(io: Io) Io.ConcurrentError!void {
-    var sum: u64 = 0;
+    var sum: std.atomic.Value(u64) = .init(0);
     var group: Io.Group = .init;
     defer group.cancel(io);
     try group.concurrent(io, addSquare, .{ 3, &sum });

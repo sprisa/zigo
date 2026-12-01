@@ -64,6 +64,17 @@ const (
 	ErrWouldBlock             = Error("WouldBlock")
 )
 
+// CleanUpStep is the enum io.CleanUpStep.
+type CleanUpStep uint32
+
+// The values of CleanUpStep.
+const (
+	CleanUpStepNone     CleanUpStep = 0
+	CleanUpStepWaiting  CleanUpStep = 1
+	CleanUpStepCleaning CleanUpStep = 2
+	CleanUpStepDone     CleanUpStep = 3
+)
+
 // Person is the struct io.Person.
 type Person struct {
 	Name string
@@ -166,7 +177,13 @@ func CleanUp(ctx context.Context, nanoseconds uint64) error {
 	return zig.CanceledBy(ctx, zig.ErrorNamed(zigoLib.CallIO(ctx, __zigo__.Fn_cleanUp, uintptr(nanoseconds))))
 }
 
-// This needs a function to run at the same time.
+// CleanUpStepNow calls the Zig function cleanUpStepNow.
+func CleanUpStepNow() CleanUpStep {
+	// Fast path: zigo proved it bounded.
+	return CleanUpStep(zigoLib.Fast0(__zigo__.Fn_cleanUpStepNow))
+}
+
+// This needs a function to run at the same time. examples/tasks has more.
 //
 // Concurrent can return ErrConcurrencyUnavailable.
 func Concurrent(ctx context.Context) (uint64, error) {
@@ -474,8 +491,8 @@ func SleepUntilPast(ctx context.Context, clock Clock) error {
 	return zig.CanceledBy(ctx, zig.ErrorNamed(zigoLib.CallIO(ctx, __zigo__.Fn_sleepUntilPast, uintptr(clock))))
 }
 
-// Adds the squares of the numbers up to n, with functions that could run at
-// the same time.
+// Adds the squares of the numbers up to n, with functions that can run at
+// the same time. So what they share must be safe for that.
 //
 // SumOfSquares can return ErrCanceled. If it is canceled because ctx ends,
 // it returns ctx.Err().
@@ -490,6 +507,16 @@ func SumOfSquares(ctx context.Context, n uint64) (uint64, error) {
 	// Regular path: it has a std.Io, so it can wait.
 	zigoR := zigoLib.CallIO(ctx, __zigo__.Fn_sumOfSquares, uintptr(n), zig.Ptr(unsafe.Pointer(&zigoOut)))
 	return zigoOut, zig.CanceledBy(ctx, zig.ErrorNamed(zigoR))
+}
+
+// SwapCleanUpStep returns how far cleanUp got, and sets it to next.
+func SwapCleanUpStep(next CleanUpStep) CleanUpStep {
+	// Fast path where zigo proved it bounded, and regular path elsewhere: on
+	// linux/arm64, it calls io.swapCleanUpStep, which is unbounded: it loops.
+	if __zigo__.Fast_swapCleanUpStep {
+		return CleanUpStep(zigoLib.Fast1(__zigo__.Fn_swapCleanUpStep, uintptr(next)))
+	}
+	return CleanUpStep(zigoLib.Call1(__zigo__.Fn_swapCleanUpStep, uintptr(next)))
 }
 
 // Functions can be protected, but that ends when they do.

@@ -24,31 +24,56 @@ type ioTask struct {
 	sp                           uintptr
 	cancel                       uint32
 	active, protection, watching uint32
+	root                         uintptr
+	memoryLock                   uint32
+	chunk                        [4]uintptr
 }
 
 const (
-	cancelNone      = 0
-	cancelRequested = 1
+	cancelNone         = 0
+	cancelRequested    = 1
+	cancelAcknowledged = 2
 )
 
 type ioRequest struct {
-	op, cancelable uint32
-	address        uintptr
-	nanoseconds    int64
-	value          uint32
+	op, cancelable  uint32
+	address         uintptr
+	nanoseconds     int64
+	value           uint32
+	id              uintptr
+	token           uintptr
+	entry, start    uintptr
+	context, result ioBytes
 }
 
+type ioBytes struct{ address, len, alignment uintptr }
+
 const (
-	ioWatch = 0
-	ioSleep = 1
-	ioWait  = 2
-	ioWake  = 3
+	ioWatch       = 0
+	ioSleep       = 1
+	ioWait        = 2
+	ioWake        = 3
+	ioSpawn       = 4
+	ioAwaitFuture = 5
+	ioAwaitGroup  = 6
 )
 
 const (
-	ioDone     = 0
-	ioCanceled = 1
-	ioTimeout  = 2
+	ioJoin         = 0
+	ioJoinCancel   = 1
+	ioJoinCanceled = 2
+)
+
+const (
+	ioDone          = 0
+	ioCanceled      = 1
+	ioTimeout       = 2
+	ioNotStarted    = 3
+	ioPassedOn      = 4
+	ioStillCanceled = 5
+	ioUnknown       = 6
+	// ioDrop is not for Zig: the task must not continue.
+	ioDrop = 7
 )
 
 // ccallIO is ccall for functions that can pause. status is 1 if it panicked,
@@ -85,34 +110,62 @@ func (l *Library) CallIO(ctx context.Context, fn uintptr, args ...uintptr) uintp
 	var a [6]uintptr
 	copy(a[:], args)
 	s := l.stacks.get()
-	c := ioCall{ctx: ctx, task: (*ioTask)(unsafe.Pointer(&s.panicInfo()[ioTaskAt]))}
-	*c.task = ioTask{active: 1}
-	thread := l.ioThread(s)
-	r, status := thread.start(base+fn, &a, s.top)
-	for status == ioPaused {
-		// It is on Zig's stack, which is not in Go's memory.
-		r, status = thread.resume(c.serve(*(**ioRequest)(unsafe.Pointer(&r))), s.top)
-	}
-	c.end()
-	if status != 0 {
-		p := l.image.decodePanic(s.panicInfo(), base)
-		l.stacks.put(s)
-		panic(p)
+	c := ioCall{lib: l, ctx: ctx, task: s.ioTask()}
+	*c.task = ioTask{active: 1, root: uintptr(unsafe.Pointer(c.task))}
+	r, p := c.run(s, base+fn, &a)
+	if c.tasks != nil {
+		// They can use its stack.
+		p = c.tasks.end(p)
 	}
 	l.stacks.put(s)
+	if p != nil {
+		panic(p)
+	}
 	return r
 }
 
+// ioTask returns where the stack's task is.
+func (s *stack) ioTask() *ioTask {
+	return (*ioTask)(unsafe.Pointer(&s.panicInfo()[ioTaskAt]))
+}
+
+// ioCall is Go's side of a task.
 type ioCall struct {
+	lib *Library
+	// ctx is the call's, or nil if child is set.
 	ctx  context.Context
 	task *ioTask
 	// stop stops watching ctx, if it is not nil. If that has already started
 	// to change the task, it closes watched after that.
 	stop    func() bool
 	watched chan struct{}
+	// tasks are the call's, or nil before it starts any.
+	tasks *ioTasks
+	child *ioChild // For a task that is not the root.
 }
 
-// end makes the task's memory safe for another call to use.
+// run runs a function on s until it returns, panics, or must not continue. In
+// the last case, tasks has the panic that was why.
+func (c *ioCall) run(s *stack, fn uintptr, a *[6]uintptr) (uintptr, *Panic) {
+	thread := c.lib.ioThread(s)
+	r, status := thread.start(fn, a, s.top)
+	for status == ioPaused {
+		// It is on Zig's stack, which is not in Go's memory.
+		reply := c.serve(*(**ioRequest)(unsafe.Pointer(&r)))
+		if reply == ioDrop {
+			c.end()
+			return 0, nil
+		}
+		r, status = thread.resume(reply, s.top)
+	}
+	c.end()
+	if status != 0 {
+		return 0, c.lib.image.decodePanic(s.panicInfo(), c.lib.base)
+	}
+	return r, nil
+}
+
+// end makes the task's memory safe for another to use.
 func (c *ioCall) end() {
 	if c.stop != nil && !c.stop() {
 		<-c.watched
@@ -120,16 +173,53 @@ func (c *ioCall) end() {
 	c.task.active = 0
 }
 
+// canceled is closed when the task is canceled.
+func (c *ioCall) canceled() <-chan struct{} {
+	if c.child != nil {
+		return c.child.canceled
+	}
+	return c.ctx.Done()
+}
+
+// dropped is closed when the call's tasks must not continue.
+func (c *ioCall) dropped() <-chan struct{} {
+	if c.tasks == nil {
+		return nil
+	}
+	return c.tasks.dropped
+}
+
 // serve does what Zig asked for, and returns the reply.
 func (c *ioCall) serve(r *ioRequest) uintptr {
+	if r.op == ioWake {
+		// Even if this must not continue: it can have unlocked something
+		// that other calls wait for.
+		futexWake(r.address, r.value)
+	}
+	dropped := c.dropped()
+	select {
+	case <-dropped:
+		return ioDrop
+	default:
+	}
 	var canceled <-chan struct{}
 	if r.cancelable != 0 {
-		canceled = c.ctx.Done()
-		select {
-		case <-canceled:
-			return ioCanceled
-		default:
-		}
+		canceled = c.canceled()
+	}
+	switch r.op {
+	case ioWake:
+		return ioDone
+	case ioSpawn:
+		return c.spawn(r)
+	case ioAwaitFuture:
+		return c.awaitFuture(r, canceled)
+	case ioAwaitGroup:
+		return c.awaitGroup(r, canceled)
+	}
+	select {
+	case <-canceled:
+		return ioCanceled
+	default:
 	}
 	switch r.op {
 	case ioWatch:
@@ -143,18 +233,16 @@ func (c *ioCall) serve(r *ioRequest) uintptr {
 			})
 		}
 	case ioSleep:
-		return wait(nil, canceled, r.nanoseconds)
+		return wait(nil, canceled, dropped, r.nanoseconds)
 	case ioWait:
-		return futexWait(r, canceled)
-	case ioWake:
-		futexWake(r.address, r.value)
+		return futexWait(r, canceled, dropped)
 	}
 	return ioDone
 }
 
-// wait waits for woken, canceled, or a number of nanoseconds that is not
-// negative.
-func wait(woken, canceled <-chan struct{}, nanoseconds int64) uintptr {
+// wait waits for woken, canceled, dropped, or a number of nanoseconds that is
+// not negative.
+func wait(woken, canceled, dropped <-chan struct{}, nanoseconds int64) uintptr {
 	var timeout <-chan time.Time
 	if nanoseconds >= 0 {
 		timer := time.NewTimer(time.Duration(nanoseconds))
@@ -166,6 +254,8 @@ func wait(woken, canceled <-chan struct{}, nanoseconds int64) uintptr {
 		return ioDone
 	case <-canceled:
 		return ioCanceled
+	case <-dropped:
+		return ioDrop
 	case <-timeout:
 		return ioTimeout
 	}
@@ -194,7 +284,7 @@ func bucketFor(address uintptr) *futexBucket {
 	return &futexes[uint64(address)*0x9e3779b97f4a7c15>>56]
 }
 
-func futexWait(r *ioRequest, canceled <-chan struct{}) uintptr {
+func futexWait(r *ioRequest, canceled, dropped <-chan struct{}) uintptr {
 	address := r.address
 	b := bucketFor(address)
 	b.mu.Lock()
@@ -207,7 +297,7 @@ func futexWait(r *ioRequest, canceled <-chan struct{}) uintptr {
 	w.address = address
 	b.add(w)
 	b.mu.Unlock()
-	reply := wait(w.woken, canceled, r.nanoseconds)
+	reply := wait(w.woken, canceled, dropped, r.nanoseconds)
 	if reply != ioDone {
 		b.mu.Lock()
 		waiting := w.waiting

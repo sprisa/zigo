@@ -184,24 +184,40 @@ func TestCanceledAfterCall(t *testing.T) {
 
 func TestCancelation(t *testing.T) {
 	requireZig(t)
-	for name, f := range map[string]func(context.Context) uint32{
-		"CancelOnce":      CancelOnce,
-		"CancelProtected": func(ctx context.Context) uint32 { return CancelProtected(ctx, 20*ms) },
-		"CancelGroup":     CancelGroup,
-		"CancelAsync":     CancelAsync,
-	} {
-		for _, ctx := range []context.Context{canceledAfter(t, 2), ended()} {
-			if n := f(ctx); n != 0 {
-				t.Errorf("%s: check %d failed", name, n)
+	// With one processor, async runs functions before it returns. Otherwise,
+	// it can start tasks.
+	for _, processors := range []int{1, runtime.NumCPU()} {
+		old := runtime.GOMAXPROCS(processors)
+		for name, f := range map[string]func(context.Context) uint32{
+			"CancelOnce":      CancelOnce,
+			"CancelProtected": func(ctx context.Context) uint32 { return CancelProtected(ctx, 20*ms) },
+			"CancelGroup":     CancelGroup,
+			"CancelAsync":     CancelAsync,
+		} {
+			for _, ctx := range []context.Context{canceledAfter(t, 2), ended()} {
+				if n := f(ctx); n != 0 {
+					t.Errorf("%s, with %d processors: check %d failed", name, processors, n)
+				}
 			}
 		}
+		if n := TaskProtection(t.Context()); n != 0 {
+			t.Errorf("TaskProtection, with %d processors: check %d failed", processors, n)
+		}
+		runtime.GOMAXPROCS(old)
 	}
-	if n := TaskProtection(t.Context()); n != 0 {
-		t.Errorf("TaskProtection: check %d failed", n)
-	}
-	start := time.Now()
-	if err := CleanUp(canceledAfter(t, 1), 20*ms); err != context.Canceled || time.Since(start) < 20*time.Millisecond {
-		t.Errorf("CleanUp returned %v after %v", err, time.Since(start))
+	for range 20 {
+		SwapCleanUpStep(CleanUpStepNone)
+		ctx, cancel := context.WithCancel(t.Context())
+		result := make(chan error)
+		go func() { result <- CleanUp(ctx, ms) }()
+		// If it ended before this, the call would not be made.
+		for CleanUpStepNow() == CleanUpStepNone {
+			runtime.Gosched()
+		}
+		cancel()
+		if err, step := <-result, CleanUpStepNow(); err != context.Canceled || step != CleanUpStepDone {
+			t.Errorf("CleanUp returned %v, after step %d", err, step)
+		}
 	}
 	if got := message(func() { RecancelAnyway(t.Context()) }); got != "recancel was called without error.Canceled" {
 		t.Errorf("RecancelAnyway panicked with %q", got)
@@ -213,10 +229,10 @@ func TestAsync(t *testing.T) {
 	if n, err := SumOfSquares(t.Context(), 10); n != 385 || err != nil {
 		t.Errorf("SumOfSquares = %d, %v", n, err)
 	}
-	if n, err := Concurrent(t.Context()); n != 0 || err != ErrConcurrencyUnavailable {
+	if n, err := Concurrent(t.Context()); n != 9 || err != nil {
 		t.Errorf("Concurrent = %d, %v", n, err)
 	}
-	if err := GroupConcurrent(t.Context()); err != ErrConcurrencyUnavailable {
+	if err := GroupConcurrent(t.Context()); err != nil {
 		t.Errorf("GroupConcurrent returned %v", err)
 	}
 }

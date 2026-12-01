@@ -19,6 +19,7 @@ const (
 	Fn_cancelProtected         = 0
 	Fn_checkCancel             = 0
 	Fn_cleanUp                 = 0
+	Fn_cleanUpStepNow          = 0
 	Fn_concurrent              = 0
 	Fn_countPrimes             = 0
 	Fn_groupConcurrent         = 0
@@ -45,6 +46,7 @@ const (
 	Fn_sleepOn                 = 0
 	Fn_sleepUntilPast          = 0
 	Fn_sumOfSquares            = 0
+	Fn_swapCleanUpStep         = 0
 	Fn_taskProtection          = 0
 	Fn_threadTimeIsUnavailable = 0
 	Fn_useKeptIo               = 0
@@ -52,4 +54,9 @@ const (
 	Fn_waitForEvent            = 0
 	Fn_wake                    = 0
 	Fn_zigo_free_memory        = 0
+)
+
+// Whether this platform uses the fast path, for functions that only some do.
+const (
+	Fast_swapCleanUpStep = false
 )

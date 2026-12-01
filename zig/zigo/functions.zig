@@ -261,6 +261,9 @@ fn Wrapper(comptime function: anytype, comptime handles: []const type) type {
         /// Whether the C function's last parameter is the Memory to use.
         const has_memory = needsMemory(info, handles);
 
+        /// Whether it can have tasks, which can share its allocator.
+        const has_io = std.mem.findScalar(Mode, &modes, .io) != null;
+
         /// What the C function takes. After the function's own parameters, if
         /// has_out, is where to put the result.
         const params: [passed_count]type = blk: {
@@ -332,7 +335,7 @@ fn Wrapper(comptime function: anytype, comptime handles: []const type) type {
             inline for (info.param_types, modes, 0..) |P, mode, i| {
                 const T = P.?;
                 if (mode == .allocator) {
-                    args[i] = memory.?.allocator();
+                    args[i] = if (has_io) io.sharedAllocator(memory.?) else memory.?.allocator();
                     continue;
                 }
                 if (mode == .io) {

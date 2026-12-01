@@ -362,7 +362,7 @@ These work:
 
 - `std.Io.Mutex`, `Condition`, `Event`, and others that use `futexWait` and `futexWake`. Calls from any goroutines can share them, but each library can only wake its own.
 - `sleep`, timeouts and clocks. If a timeout uses the `boot` clock, or is a deadline on the `real` one, zigo looks at that clock at least once a second, as Go's timers do not count time when the system is suspended, or notice when someone sets the time. The `cpu_thread` clock is not available.
-- `async` and `Group.async`, which run the function before they return. `concurrent` returns `error.ConcurrencyUnavailable`. If a group's function is canceled, the code that called it is too: `Group` ignores its functions' errors, so it would not know otherwise.
+- `async`, `concurrent` and `Group`, which start [Zig tasks](#zig-tasks).
 
 Others, such as those for files, networks and random numbers, fail with `error.OperationUnsupported` if they can. Most cannot, so they panic, with the function's name. Any other error could be mistaken for a real one, such as `error.FileNotFound`.
 
@@ -379,14 +379,57 @@ On an M4 Max, with macOS:
 | --- | --- |
 | A regular call | 17 ns |
 | The same, with a `std.Io` | 21 ns |
-| The same, with a context that can end, which it checks once | 185 ns |
+| The same, with a context that can end, which it checks once | 192 ns |
 | Each `checkCancel` after the first | 1.1 ns |
 | Returning to Go and continuing, to wake something | 26 ns |
 | Locking and unlocking a `std.Io.Mutex` that nothing else is using | 1.4 ns |
 
-Using a `std.Io` adds about 35 KB to a library's Linux images, and about 22 KB to its macOS ones, mostly for `std.Io`'s table of about 100 functions and the messages for those that are not supported. Only libraries that use it have this, and 14 KB more source in their copy of the runtime.
+Using a `std.Io`, including for tasks, adds about 37 KB to a library's Linux images, and about 25 KB to its macOS ones, mostly for `std.Io`'s table of about 100 functions and the messages for those that are not supported. Only libraries that use it have this, and 23 KB more source in their copy of the runtime.
 
-[examples/io](examples/io) has all of these.
+[examples/io](examples/io) has all of these, except for tasks.
+
+### Zig tasks
+
+Functions that have a `std.Io` can run others at the same time, with Zig's own API. Each task is a goroutine, with its own Zig stack, so Go schedules it like any other:
+
+```zig
+pub fn hashAll(io: std.Io, files: []const []const u8, hashes: []u64) !void {
+    var group: std.Io.Group = .init;
+    defer group.cancel(io);
+    for (files, hashes) |file, *hash| group.async(io, hashFile, .{ io, file, hash });
+    try group.await(io);
+}
+```
+
+They can use several processors, and do not hold a thread while they wait. Tasks that are in system calls hold one, as goroutines do, but not up others or the garbage collector.
+
+- **`concurrent`** always starts a task. If there is no memory for its stack, it returns `error.ConcurrencyUnavailable`.
+- **`async`** can also run the function before it returns. It does that if the call already has one fewer tasks than `GOMAXPROCS`, including those that wait, or there is no memory for a stack. With its caller, that makes up to `GOMAXPROCS` functions run at once, for each call. So to use a limited number of workers, start that many with `async`. They must not need each other to start.
+
+**What tasks share must be safe to use at the same time**, even if they are started with `async`. Functions with a `std.Io` and an allocator can give their tasks that allocator. Each task starts with its own copies of threadlocal variables, with their initial values, and has a stack of the same size as calls do.
+
+Cancelation is as `std.Io` says. The context only cancels the call itself. If that is awaiting tasks, they are canceled, and it still waits for them. Otherwise, it can cancel them when it is canceled, such as with `defer group.cancel(io)`. If it cleans up with tasks while `swapCancelProtection` blocks cancelation, they are not canceled, but it is afterwards. Tasks that work rather than wait can call `io.checkCancel()`.
+
+All of a call's tasks end before it returns:
+
+- **If a function does not await or cancel all of its tasks**, zigo cancels them and waits for them, and then the call panics. That is even if they have already ended, so that it does not depend on when they do. If one does not stop when it is canceled, the call does not return.
+- **If a task panics**, or the function does, the call panics with the first one's message and stack, after the other tasks stop. Those that are waiting stop right away, and others do when they next wait, or end. As for other panics, this does not run their `defer` statements, so what they locked can stay locked.
+
+Futures, groups and the `std.Io` itself only work in their own call.
+
+On an M4 Max, with macOS:
+
+| | Time |
+| --- | --- |
+| Starting a task and awaiting it | 0.58 µs (0.21 µs for a goroutine) |
+| Starting one in a group | 0.49 µs |
+| Work that takes 14.3 ms, in 8 tasks | 2.1 ms |
+| Allocating and freeing, in each of 8 tasks at once | 2.4 ns (1.6 ns in a function without a `std.Io`) |
+| `checkCancel`, in each of 8 tasks at once | 1.3 ns |
+
+Each task that is waiting uses about 25 KB of memory there, mostly for its stack. Functions with a `std.Io` that start no tasks cost about the same as without this, but their libraries have its code: zigo cannot tell whether a library starts any, as that is through `std.Io`'s table of functions.
+
+[examples/tasks](examples/tasks) has all of these.
 
 ### Exported functions
 
@@ -683,6 +726,7 @@ Memory use is close to cgo's. Zig's stacks are not part of Go's heap, so they do
 | [byvalue](examples/byvalue) | Floats, structs and unions by value, and many parameters, in C and Zig |
 | [xxh64](examples/xxh64) | XXH64 in Zig, with the API of [cespare/xxhash](https://github.com/cespare/xxhash), which uses Go assembly, and which its [bench](examples/xxh64/bench) module compares it with. On an Apple M4 Max, `Sum64` takes about the same time for 16 KiB or more, and up to 5% longer for 4 KiB. Each call costs more, so smaller data takes longer: 44 ns instead of 38 ns for 1 KiB, and 8.6 ns instead of 2.0 ns for 4 bytes. Small `Digest` hashes make several calls, so they take up to about four times as long. While another goroutine hashes 256 MiB, a garbage collection takes 0.15 ms instead of 47 ms on macOS, and 2–3 ms instead of 49–57 ms on Linux in Docker, as hashing is split into short calls. |
 | [io](examples/io) | Functions that take a `std.Io`: a queue, locks, clocks, cancelation, and what zigo does not support |
+| [tasks](examples/tasks) | Zig tasks: cancelation, cleaning up, panics, allocators, and tasks that are forgotten |
 | [ghostty](examples/ghostty) | libghostty-vt, an existing Zig project built with its own `build.zig`, with all 209 of its C API functions, and a stream of a screen's cells from an added Zig file. [readme/main.go](examples/ghostty/readme/main.go) is go-libghostty's README example with only the import changed, and a test builds it with `CGO_ENABLED=0`, checks the binary is static, and runs it. |
 
 ## Development

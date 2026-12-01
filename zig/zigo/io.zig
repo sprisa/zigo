@@ -4,24 +4,40 @@
 //! to Go with a request, as if the call had ended. Go waits as it does for
 //! anything else, without holding a thread, and then continues the Zig code,
 //! maybe on another thread. io_native.go has the other half of this.
+//!
+//! Each of a call's tasks, such as those that Io.concurrent starts, runs like
+//! this on its own goroutine and stack. tasks_native.go starts them.
 const std = @import("std");
 const builtin = @import("builtin");
 const zigo = @import("../zigo.zig");
 const layout = @import("../layout.zig");
+const Memory = @import("values.zig").Memory;
 const Io = std.Io;
 
-/// A call that has an Io. It is in the panic record, and io_native.go has
-/// the same struct.
+/// A task: either a call that has an Io, which is the root of its tasks, or
+/// one of them. It is in its stack's panic record, and io_native.go has the
+/// same struct.
 const Task = extern struct {
     /// Zig's stack pointer while it is paused.
     sp: usize,
     /// Go can change none to requested at any time.
     cancel: std.atomic.Value(Cancel),
-    /// Whether the call has not ended.
+    /// Whether it has not ended.
     active: u32,
-    /// Only Zig uses these.
+    /// Only Zig uses this.
     protection: u32,
+    /// Whether Go changes cancel when the task is canceled.
     watching: u32,
+    /// The address of the root, which is also the userdata of the Io that
+    /// all of its tasks share.
+    root: usize,
+    /// For the allocator that they share. Only the root's lock is used.
+    memory_lock: std.atomic.Value(u32),
+    chunk: Chunk,
+
+    /// What is left of the last memory that a task added, and its size. The
+    /// root uses the start of its call's Memory first, which chunk is not for.
+    const Chunk = extern struct { memory: Memory, size: usize };
 
     const Cancel = enum(u32) {
         none = 0,
@@ -35,12 +51,12 @@ const Task = extern struct {
     /// stack of a call that has not ended.
     fn get(userdata: ?*anyopaque) *Task {
         const task = here();
-        if (userdata != @as(?*anyopaque, @ptrCast(task)) or task.active == 0)
+        if (task.active == 0 or @intFromPtr(userdata) != task.root)
             @panic("a std.Io was used outside the call that it was for");
         return task;
     }
 
-    /// Returns where the task of the call on this stack is.
+    /// Returns where this stack's task is.
     fn here() *Task {
         const slot = @frameAddress() & ~@as(usize, layout.slot_size - 1);
         return @ptrFromInt(slot + layout.panic_info_at + layout.io_task_at);
@@ -59,10 +75,14 @@ const Task = extern struct {
         return error.Canceled;
     }
 
-    /// Returns error.Canceled if Go has asked for it, which it only does
-    /// after a request to watch.
+    /// Whether it must return error.Canceled, as far as it knows. For the
+    /// root, Go only says so after a request to watch.
+    fn isCanceled(task: *Task) bool {
+        return task.protection == 0 and task.cancel.load(.monotonic) == .requested;
+    }
+
     fn check(task: *Task) Io.Cancelable!void {
-        if (task.protection == 0 and task.cancel.load(.monotonic) == .requested) return task.acknowledge();
+        if (task.isCanceled()) return task.acknowledge();
     }
 
     /// Pauses until Go has done what the request says.
@@ -95,6 +115,13 @@ const Request = extern struct {
         wait = 2,
         /// Wake up to value of those waiting for address.
         wake = 3,
+        /// Start a task. If value is 0, it does not need its own.
+        spawn = 4,
+        /// Wait for the future with this id, and copy its result to address.
+        /// value is a Join.
+        await_future = 5,
+        /// Wait for the group with this id.
+        await_group = 6,
     },
     /// Whether to stop waiting if the call is canceled.
     cancelable: u32 = 0,
@@ -102,12 +129,41 @@ const Request = extern struct {
     /// How long to wait, or -1 to wait forever.
     nanoseconds: i64 = -1,
     value: u32 = 0,
+    /// A future's or group's. Go sets it for a new future.
+    id: usize = 0,
+    /// The rest is for starting tasks. This is the address of the token of
+    /// the group to add it to, if any.
+    token: usize = 0,
+    entry: usize = 0,
+    start: usize = 0,
+    context: Bytes = .{},
+    /// Its address is only for awaiting the future.
+    result: Bytes = .{},
+
+    const Bytes = extern struct { address: usize = 0, len: usize = 0, alignment: usize = 1 };
+
+    /// What awaiting does before it waits.
+    const Join = enum(u32) {
+        nothing = 0,
+        /// It cancels what it awaits.
+        cancel = 1,
+        /// The same, because this task is canceled.
+        canceled = 2,
+    };
 };
 
 const Reply = enum(u32) {
     done = 0,
     canceled = 1,
     timeout = 2,
+    /// Zig must run the task's function itself, or fail.
+    not_started = 3,
+    /// This was canceled, and what it awaited used that up.
+    passed_on = 4,
+    /// This was canceled, and nothing has used that up.
+    still_canceled = 5,
+    /// Nothing in this call has the id.
+    unknown = 6,
 };
 
 /// Returns to Go, which gets the request. When Go continues, this returns its
@@ -187,38 +243,58 @@ const vtable: Io.VTable = blk: {
 const functions = struct {
     pub const crashHandler = Io.noCrashHandler;
 
-    /// Runs the function now, so there is nothing to await or cancel.
+    /// If enough tasks are running, or there is no stack for another, this
+    /// runs the function now, so there is nothing to await or cancel.
     pub fn async(
         userdata: ?*anyopaque,
         result: []u8,
-        _: std.mem.Alignment,
+        result_alignment: std.mem.Alignment,
         context: []const u8,
-        _: std.mem.Alignment,
+        context_alignment: std.mem.Alignment,
         start: *const fn (context: *const anyopaque, result: *anyopaque) void,
     ) ?*Io.AnyFuture {
         const task: *Task = .get(userdata);
+        if (spawnFuture(task, false, result.len, result_alignment, context, context_alignment, start)) |future| return future;
         const protection = task.protection;
         defer task.protection = protection;
         // If it was canceled, its result says so.
         start(context.ptr, result.ptr);
         return null;
     }
-    pub const concurrent = Io.failingConcurrent;
-    pub const await = Io.unreachableAwait;
-    pub const cancel = Io.unreachableCancel;
 
-    /// Runs the function now. A group ignores whether its functions were
-    /// canceled. If the group's own functions could run later, awaiting them
-    /// would return error.Canceled instead, so this makes the next function
-    /// that can be canceled return it.
+    pub fn concurrent(
+        userdata: ?*anyopaque,
+        result_len: usize,
+        result_alignment: std.mem.Alignment,
+        context: []const u8,
+        context_alignment: std.mem.Alignment,
+        start: *const fn (context: *const anyopaque, result: *anyopaque) void,
+    ) Io.ConcurrentError!*Io.AnyFuture {
+        return spawnFuture(.get(userdata), true, result_len, result_alignment, context, context_alignment, start) orelse
+            error.ConcurrencyUnavailable;
+    }
+
+    pub fn await(userdata: ?*anyopaque, future: *Io.AnyFuture, result: []u8, _: std.mem.Alignment) void {
+        awaitFuture(.get(userdata), future, result, false);
+    }
+
+    pub fn cancel(userdata: ?*anyopaque, future: *Io.AnyFuture, result: []u8, _: std.mem.Alignment) void {
+        awaitFuture(.get(userdata), future, result, true);
+    }
+
+    /// Like async. A group ignores whether its functions were canceled, but
+    /// awaiting it returns error.Canceled if the caller is. If this runs one
+    /// now, there can be nothing to await, so this makes the caller's next
+    /// function that can be canceled return it instead.
     pub fn groupAsync(
         userdata: ?*anyopaque,
-        _: *Io.Group,
+        group: *Io.Group,
         context: []const u8,
-        _: std.mem.Alignment,
+        context_alignment: std.mem.Alignment,
         start: *const fn (context: *const anyopaque) void,
     ) void {
         const task: *Task = .get(userdata);
+        if (spawnInGroup(task, false, group, context, context_alignment, start)) return;
         const protection = task.protection;
         const before = task.cancel.load(.monotonic);
         start(context.ptr);
@@ -226,9 +302,29 @@ const functions = struct {
         if (before != .acknowledged and task.cancel.load(.monotonic) == .acknowledged)
             task.cancel.store(.requested, .monotonic);
     }
-    pub const groupConcurrent = Io.failingGroupConcurrent;
-    pub const groupAwait = Io.unreachableGroupAwait;
-    pub const groupCancel = Io.unreachableGroupCancel;
+
+    pub fn groupConcurrent(
+        userdata: ?*anyopaque,
+        group: *Io.Group,
+        context: []const u8,
+        context_alignment: std.mem.Alignment,
+        start: *const fn (context: *const anyopaque) void,
+    ) Io.ConcurrentError!void {
+        if (!spawnInGroup(.get(userdata), true, group, context, context_alignment, start))
+            return error.ConcurrencyUnavailable;
+    }
+
+    pub fn groupAwait(userdata: ?*anyopaque, group: *Io.Group, token: *anyopaque) Io.Cancelable!void {
+        const task: *Task = .get(userdata);
+        const reply = join(task, .{ .op = .await_group, .id = @intFromPtr(token) }, false);
+        group.token.store(null, .release);
+        if (reply != .done) return task.acknowledge();
+    }
+
+    pub fn groupCancel(userdata: ?*anyopaque, group: *Io.Group, token: *anyopaque) void {
+        _ = join(.get(userdata), .{ .op = .await_group, .id = @intFromPtr(token) }, true);
+        group.token.store(null, .release);
+    }
 
     pub fn recancel(userdata: ?*anyopaque) void {
         const task: *Task = .get(userdata);
@@ -299,6 +395,154 @@ const functions = struct {
         };
     }
 };
+
+/// The first function on a task's stack. result is null for one in a group.
+fn taskEntry(start: *const anyopaque, context: *const anyopaque, result: ?*anyopaque) callconv(.c) void {
+    if (result) |r| {
+        const function: *const fn (*const anyopaque, *anyopaque) void = @ptrCast(@alignCast(start));
+        function(context, r);
+    } else {
+        const function: *const fn (*const anyopaque) void = @ptrCast(@alignCast(start));
+        function(context);
+    }
+}
+
+/// Asks Go to start a task. Go copies the context before it continues this.
+fn spawn(
+    task: *Task,
+    request: *Request,
+    must: bool,
+    context: []const u8,
+    context_alignment: std.mem.Alignment,
+    start: *const anyopaque,
+) bool {
+    request.op = .spawn;
+    request.value = @intFromBool(must);
+    request.entry = @intFromPtr(&taskEntry);
+    request.start = @intFromPtr(start);
+    request.context = .{
+        .address = @intFromPtr(context.ptr),
+        .len = context.len,
+        .alignment = context_alignment.toByteUnits(),
+    };
+    const reply: Reply = @fromBackingInt(@intCast(pause(request, task.info())));
+    if (reply == .unknown) panicUnknown();
+    return reply == .done;
+}
+
+fn panicUnknown() noreturn {
+    @panic("a std.Io future or group was used outside the call that it was for");
+}
+
+fn spawnFuture(
+    task: *Task,
+    must: bool,
+    result_len: usize,
+    result_alignment: std.mem.Alignment,
+    context: []const u8,
+    context_alignment: std.mem.Alignment,
+    start: *const fn (context: *const anyopaque, result: *anyopaque) void,
+) ?*Io.AnyFuture {
+    var request: Request = .{
+        .op = .spawn,
+        .result = .{ .len = result_len, .alignment = result_alignment.toByteUnits() },
+    };
+    if (!spawn(task, &request, must, context, context_alignment, @ptrCast(start))) return null;
+    return @ptrFromInt(request.id);
+}
+
+/// The group's token is its id. Tasks can add others to it at the same time,
+/// even if it is empty, so Go sets the token while it has a lock.
+fn spawnInGroup(
+    task: *Task,
+    must: bool,
+    group: *Io.Group,
+    context: []const u8,
+    context_alignment: std.mem.Alignment,
+    start: *const fn (context: *const anyopaque) void,
+) bool {
+    var request: Request = .{ .op = .spawn, .token = @intFromPtr(&group.token) };
+    return spawn(task, &request, must, context, context_alignment, @ptrCast(start));
+}
+
+fn awaitFuture(task: *Task, future: *Io.AnyFuture, result: []u8, cancel: bool) void {
+    const reply = join(task, .{
+        .op = .await_future,
+        .id = @intFromPtr(future),
+        .result = .{ .address = @intFromPtr(result.ptr), .len = result.len },
+    }, cancel);
+    switch (reply) {
+        // Its result says that it was canceled.
+        .passed_on => task.cancel.store(.acknowledged, .monotonic),
+        .still_canceled => task.cancel.store(.requested, .monotonic),
+        else => {},
+    }
+}
+
+/// Waits for tasks. If this task is canceled first, or cancel is set, that
+/// cancels them, but it still waits for them.
+fn join(task: *Task, request: Request, cancel: bool) Reply {
+    var r = request;
+    r.cancelable = @intFromBool(task.cancelable());
+    const before: Request.Join = if (cancel) .cancel else if (task.isCanceled()) .canceled else .nothing;
+    r.value = @backingInt(before);
+    const reply: Reply = @fromBackingInt(@intCast(pause(&r, task.info())));
+    if (reply == .unknown) panicUnknown();
+    return reply;
+}
+
+/// Returns an allocator for m that the call's tasks can use at the same time.
+/// Each task allocates from its own chunk, and only locks to add one to m,
+/// which Go frees them all from. That does not pause, as code that allocates
+/// does not expect to continue on another thread.
+pub fn sharedAllocator(m: *Memory) std.mem.Allocator {
+    const S = struct {
+        /// What this task allocates from.
+        fn own(context: *anyopaque) *Memory {
+            const task = Task.here();
+            return if (@intFromPtr(task) == task.root) @ptrCast(@alignCast(context)) else &task.chunk.memory;
+        }
+
+        fn alloc(context: *anyopaque, len: usize, alignment: std.mem.Alignment, _: usize) ?[*]u8 {
+            const memory = own(context);
+            return memory.take(len, alignment) orelse {
+                const chunk = addChunk(@ptrCast(@alignCast(context)), len, alignment) orelse return null;
+                memory.next = @intFromPtr(chunk) + @sizeOf(Memory.Chunk);
+                memory.end = @intFromPtr(chunk) + chunk.size;
+                return memory.take(len, alignment);
+            };
+        }
+
+        /// Like what Memory's alloc does for one task.
+        fn addChunk(all: *Memory, len: usize, alignment: std.mem.Alignment) ?*Memory.Chunk {
+            const task = Task.here();
+            const needed = std.math.add(usize, len, @sizeOf(Memory.Chunk) + alignment.toByteUnits()) catch return null;
+            const size = @max(needed, Memory.min_chunk, task.chunk.size *| 2);
+            const pages = std.heap.page_allocator.alignedAlloc(u8, .of(Memory.Chunk), size) catch return null;
+            task.chunk.size = size;
+            const chunk: *Memory.Chunk = @ptrCast(pages.ptr);
+            const root: *Task = @ptrFromInt(task.root);
+            while (root.memory_lock.swap(1, .acquire) != 0) std.atomic.spinLoopHint();
+            chunk.* = .{ .previous = all.chunks, .size = size };
+            all.chunks = chunk;
+            root.memory_lock.store(0, .release);
+            return chunk;
+        }
+
+        fn resize(context: *anyopaque, memory: []u8, alignment: std.mem.Alignment, new_len: usize, ra: usize) bool {
+            return Memory.resize(own(context), memory, alignment, new_len, ra);
+        }
+
+        fn remap(context: *anyopaque, memory: []u8, alignment: std.mem.Alignment, new_len: usize, ra: usize) ?[*]u8 {
+            return Memory.remap(own(context), memory, alignment, new_len, ra);
+        }
+
+        fn free(context: *anyopaque, memory: []u8, alignment: std.mem.Alignment, ra: usize) void {
+            Memory.free(own(context), memory, alignment, ra);
+        }
+    };
+    return .{ .ptr = m, .vtable = &.{ .alloc = S.alloc, .resize = S.resize, .remap = S.remap, .free = S.free } };
+}
 
 fn timeNow(clock: Io.Clock) Io.Timestamp {
     if (clock == .cpu_thread) return .zero;

@@ -99,7 +99,7 @@ func TestIORuntime(t *testing.T) {
 				t.Errorf("without a std.Io, the runtime has %s", name)
 			}
 		}
-		for _, name := range []string{"io.go", "io_native.go", "io_amd64.s", "io_arm64.s", "io_threadlocals_linux_arm64.s"} {
+		for _, name := range []string{"io.go", "io_native.go", "io_amd64.s", "io_arm64.s", "io_tasks_native.go", "io_threadlocals_linux_arm64.s"} {
 			if files[name] == nil && io {
 				t.Errorf("with a std.Io, the runtime has no %s", name)
 			}
@@ -134,6 +134,21 @@ pub fn works(io: Io, n: u32) bool {
         io.sleep(.zero, .awake) catch return false;
     }
     return number == 6;
+}
+
+fn task(io: Io, value: u64, ok: *std.atomic.Value(bool)) void {
+    if (!keeps(io, value, 20)) ok.store(false, .monotonic);
+}
+
+/// Whether each task has its own threadlocal variables, with their initial
+/// values, and so does this one.
+pub fn tasksKeep(io: Io, value: u64) Io.ConcurrentError!bool {
+    number = value;
+    var ok: std.atomic.Value(bool) = .init(true);
+    var group: Io.Group = .init;
+    for (0..8) |i| try group.concurrent(io, task, .{ io, value + i, &ok });
+    group.await(io) catch return false;
+    return ok.load(.monotonic) and number == value;
 }
 
 pub fn panics(io: Io) void {
@@ -208,6 +223,9 @@ func Test(t *testing.T) {
 			for j := range uint64(20) {
 				if !Keeps(context.Background(), i*1000+j, 100) {
 					t.Error("a threadlocal variable changed")
+				}
+				if ok, err := TasksKeep(context.Background(), i*1000+j); !ok || err != nil {
+					t.Errorf("in tasks, a threadlocal variable changed: %v", err)
 				}
 				func() {
 					defer func() {
@@ -287,6 +305,12 @@ func TestIOThreadLocals(t *testing.T) {
 	if runtime.GOOS+"/"+runtime.GOARCH == linuxAMD64.String() {
 		t.Skip("it is not built for this platform")
 	}
+	testLibrary(t, dir)
+}
+
+// testLibrary runs the tests of a library that was generated in dir.
+func testLibrary(t *testing.T, dir string) {
+	t.Helper()
 	// With the race detector, the program uses cgo.
 	tests := map[string][]string{"CGO_ENABLED=0": {"test", "-count=1", "."}}
 	if _, err := exec.LookPath("cc"); err == nil {
@@ -300,4 +324,140 @@ func TestIOThreadLocals(t *testing.T) {
 			t.Errorf("with %s: %v\n%s", env, err, out)
 		}
 	}
+}
+
+// This is for the library's copy of the runtime.
+const noStacksHook = `package zig
+
+// WithStacks calls f with only n stacks that l can use, and no memory for
+// others.
+func WithStacks(l *Library, n int, f func()) {
+	p := l.stacks
+	p.setup = func(*stack) { panic("there is no memory") }
+	defer func() { p.setup = nil }()
+	var all []*stack
+	for s := p.getOrNil(); s != nil; s = p.getOrNil() {
+		all = append(all, s)
+	}
+	for i := range spares {
+		if s := spares[i].swap(nil); s != nil {
+			all = append(all, s)
+		}
+	}
+	p.mu.Lock()
+	p.free = append(p.free, all[:n]...)
+	p.mu.Unlock()
+	f()
+	for _, s := range all[n:] {
+		p.put(s)
+	}
+}
+`
+
+const noStacksTest = `package lib
+
+import (
+	"context"
+	"errors"
+	"testing"
+
+	"example.com/lib/__zigo__/zig"
+)
+
+func Test(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	if n, err := Start(ctx, 2); n != 2 || err != nil {
+		t.Fatalf("with stacks, Start = %d, %v", n, err)
+	}
+	cancel()
+	for name, ctx := range map[string]context.Context{"": context.Background(), ", when canceled": ctx} {
+		zig.WithStacks(zigoLib, 1, func() {
+			if n := StartProtected(ctx, 4); n != 4 {
+				t.Errorf("without stacks%s, async ran %d functions", name, n)
+			}
+		})
+	}
+	zig.WithStacks(zigoLib, 1, func() {
+		if n, err := Start(context.Background(), 4); n != 0 || !errors.Is(err, ErrConcurrencyUnavailable) {
+			t.Errorf("without stacks, Start = %d, %v", n, err)
+		}
+		if err := StartFuture(context.Background()); !errors.Is(err, ErrConcurrencyUnavailable) {
+			t.Errorf("without stacks, StartFuture returned %v", err)
+		}
+	})
+	// It works again afterwards.
+	if n, err := Start(context.Background(), 4); n != 4 || err != nil {
+		t.Errorf("with stacks again, Start = %d, %v", n, err)
+	}
+}
+
+func TestStackSize(t *testing.T) {
+	if _, err := Deep(context.Background(), 7500<<10); err != nil {
+		t.Error(err)
+	}
+}
+`
+
+// If there is no memory for a task's stack, concurrent returns an error, and
+// async runs its function anyway, which can be for cleaning up. Otherwise,
+// its stack is as large as -stack says.
+func TestTaskStacks(t *testing.T) {
+	requireZigCompiler(t)
+	dir, err := generateSource(t, `const Io = std.Io;
+const Counter = std.atomic.Value(u32);
+
+fn add(io: Io, n: *Counter) Io.Cancelable!void {
+    try io.checkCancel();
+    _ = n.fetchAdd(1, .monotonic);
+}
+
+pub fn start(io: Io, count: u32) !u32 {
+    var n: Counter = .init(0);
+    var group: Io.Group = .init;
+    defer group.cancel(io);
+    for (0..count) |_| try group.concurrent(io, add, .{ io, &n });
+    try group.await(io);
+    return n.load(.monotonic);
+}
+
+pub fn startFuture(io: Io) !void {
+    var n: Counter = .init(0);
+    var future = try io.concurrent(add, .{ io, &n });
+    try future.await(io);
+}
+
+pub fn startProtected(io: Io, count: u32) u32 {
+    const old = io.swapCancelProtection(.blocked);
+    defer _ = io.swapCancelProtection(old);
+    var n: Counter = .init(0);
+    var group: Io.Group = .init;
+    for (0..count) |_| group.async(io, add, .{ io, &n });
+    group.await(io) catch return 1000;
+    return n.load(.monotonic);
+}
+
+fn use(n: usize) u64 {
+    var buffer: [4096]u8 = undefined;
+    @memset(&buffer, @truncate(n));
+    std.mem.doNotOptimizeAway(&buffer);
+    return if (n <= buffer.len) buffer[0] else use(n - buffer.len) + buffer[1];
+}
+
+pub fn deep(io: Io, bytes: usize) Io.ConcurrentError!u64 {
+    var future = try io.concurrent(use, .{bytes});
+    return future.await(io);
+}
+`, options{stackSize: 8 << 20})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, source := range map[string]string{
+		"lib_test.go": noStacksTest,
+		filepath.Join(implDir, runtimeDir, "hook.go"): noStacksHook,
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(source), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	testLibrary(t, dir)
 }

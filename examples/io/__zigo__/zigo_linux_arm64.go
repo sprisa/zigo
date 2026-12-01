@@ -16,59 +16,66 @@ var data string
 // Image is the Zig library for this platform.
 var Image = &zig.Image{
 	Data:       data,
-	RelocsAt:   51852,
-	ImportsAt:  52080,
-	SymbolsAt:  52081,
-	MemSize:    191208,
-	AuxvOffset: 182464,
+	RelocsAt:   55468,
+	ImportsAt:  55696,
+	SymbolsAt:  55697,
+	MemSize:    194832,
+	AuxvOffset: 186080,
 	Segments: []zig.Segment{
-		{Start: 0, End: 20252, Data: 0, Size: 20252, Writable: false, Executable: false},
-		{Start: 85788, End: 114244, Data: 20252, Size: 28456, Writable: false, Executable: true},
-		{Start: 179784, End: 191208, Data: 48708, Size: 3144, Writable: true, Executable: false},
+		{Start: 0, End: 20948, Data: 0, Size: 20948, Writable: false, Executable: false},
+		{Start: 86484, End: 117860, Data: 20948, Size: 31376, Writable: false, Executable: true},
+		{Start: 183400, End: 194832, Data: 52324, Size: 3144, Writable: true, Executable: false},
 	},
 }
 
 // Offsets of the exported functions in the image.
 const (
-	Fn_addMany                 = 99444
-	Fn_anyError                = 87884
-	Fn_cancelAsync             = 94728
-	Fn_cancelGroup             = 95592
-	Fn_cancelOnce              = 96844
-	Fn_cancelProtected         = 96780
-	Fn_checkCancel             = 87676
-	Fn_cleanUp                 = 96256
-	Fn_concurrent              = 93620
-	Fn_countPrimes             = 104308
-	Fn_groupConcurrent         = 93300
-	Fn_hardLink                = 92956
-	Fn_keepIo                  = 92740
-	Fn_keepIoAndSleep          = 92460
-	Fn_keepRegisters           = 90308
-	Fn_many                    = 85788
-	Fn_nothing                 = 87868
-	Fn_nothingWithIo           = 87868
-	Fn_now                     = 98056
-	Fn_openFile                = 93124
-	Fn_panicAfterSleep         = 92348
-	Fn_pop                     = 101256
-	Fn_push                    = 102928
-	Fn_randomNumber            = 92800
-	Fn_recancelAnyway          = 93240
-	Fn_rename                  = 89672
-	Fn_resetEvent              = 98712
-	Fn_setClosed               = 100696
-	Fn_setEvent                = 98752
-	Fn_sleep                   = 86700
-	Fn_sleepInfallible         = 104452
-	Fn_sleepOn                 = 98096
-	Fn_sleepUntilPast          = 97600
-	Fn_sumOfSquares            = 93920
-	Fn_taskProtection          = 94668
-	Fn_threadTimeIsUnavailable = 97560
-	Fn_useKeptIo               = 92644
-	Fn_useKeptIoInstead        = 92644
-	Fn_waitForEvent            = 98880
-	Fn_wake                    = 87536
-	Fn_zigo_free_memory        = 86808
+	Fn_addMany                 = 100924
+	Fn_anyError                = 88580
+	Fn_cancelAsync             = 96096
+	Fn_cancelGroup             = 96956
+	Fn_cancelOnce              = 98360
+	Fn_cancelProtected         = 98296
+	Fn_checkCancel             = 88372
+	Fn_cleanUp                 = 97900
+	Fn_cleanUpStepNow          = 97620
+	Fn_concurrent              = 94988
+	Fn_countPrimes             = 105788
+	Fn_groupConcurrent         = 94668
+	Fn_hardLink                = 94324
+	Fn_keepIo                  = 94108
+	Fn_keepIoAndSleep          = 93768
+	Fn_keepRegisters           = 91004
+	Fn_many                    = 86484
+	Fn_nothing                 = 88564
+	Fn_nothingWithIo           = 88564
+	Fn_now                     = 99536
+	Fn_openFile                = 94492
+	Fn_panicAfterSleep         = 93716
+	Fn_pop                     = 102736
+	Fn_push                    = 104408
+	Fn_randomNumber            = 94168
+	Fn_recancelAnyway          = 94608
+	Fn_rename                  = 90368
+	Fn_resetEvent              = 100192
+	Fn_setClosed               = 102176
+	Fn_setEvent                = 100232
+	Fn_sleep                   = 87396
+	Fn_sleepInfallible         = 105932
+	Fn_sleepOn                 = 99576
+	Fn_sleepUntilPast          = 99080
+	Fn_sumOfSquares            = 95288
+	Fn_swapCleanUpStep         = 97864
+	Fn_taskProtection          = 96036
+	Fn_threadTimeIsUnavailable = 99040
+	Fn_useKeptIo               = 94012
+	Fn_useKeptIoInstead        = 94012
+	Fn_waitForEvent            = 100360
+	Fn_wake                    = 88232
+	Fn_zigo_free_memory        = 87504
+)
+
+// Whether this platform uses the fast path, for functions that only some do.
+const (
+	Fast_swapCleanUpStep = false
 )
