@@ -109,7 +109,7 @@ pub fn stream(comptime name: []const u8, comptime Iterator: type, comptime optio
             }
         }
 
-        const schema = R.schema("stream", name, @typeName(Iterator), fails, options).*;
+        const schema = R.schema("stream", name, @typeName(Iterator), next.return_type.?, options).*;
     };
     @export(&S.fill, .{ .name = "zigo_stream_" ++ name });
     @export(&S.schema, .{ .name = "zigo_schema_stream_" ++ name, .visibility = .hidden });
@@ -153,7 +153,7 @@ pub fn forEach(comptime name: []const u8, comptime function: anytype, comptime o
             b.rows_len = b.max_rows;
         }
 
-        const schema = R.schema("each", name, @typeName(@TypeOf(function)), fails, options).*;
+        const schema = R.schema("each", name, @typeName(@TypeOf(function)), f.return_type.?, options).*;
     };
     @export(&S.run, .{ .name = "zigo_each_" ++ name });
     @export(&S.schema, .{ .name = "zigo_schema_each_" ++ name, .visibility = .hidden });
@@ -296,25 +296,31 @@ fn RowType(comptime what: []const u8, comptime Row: type) type {
             comptime kind: []const u8,
             comptime name: []const u8,
             comptime source: []const u8,
-            comptime fails: bool,
+            comptime Return: type,
             comptime options: Options,
-        ) *const [schemaText(kind, name, source, fails, options).len]u8 {
-            return comptime schemaText(kind, name, source, fails, options)[0..];
+        ) *const [schemaText(kind, name, source, Return, options).len]u8 {
+            return comptime schemaText(kind, name, source, Return, options)[0..];
         }
 
         fn schemaText(
             comptime kind: []const u8,
             comptime name: []const u8,
             comptime source: []const u8,
-            comptime fails: bool,
+            comptime Return: type,
             comptime options: Options,
         ) []const u8 {
             @setEvalBranchQuota(100_000);
             if (options.max_rows == 0) @compileError(what ++ ": max_rows must be at least 1");
             const held = if (has_text) @sizeOf(Row) else 0;
             var text: []const u8 = kind ++ "\x00" ++ name ++ "\x00" ++ source ++ "\x00" ++ @typeName(Row) ++ "\x00" ++
-                std.fmt.comptimePrint("{}\x00{d}\x00{d}\x00{d}\x00{d}\x00", .{ fails, options.max_rows, held, size, fields.len });
+                std.fmt.comptimePrint("{}\x00{d}\x00{d}\x00{d}\x00{d}\x00", .{ canFail(Return), options.max_rows, held, size, fields.len });
             for (fields) |f| text = text ++ f.name ++ "\x00" ++ f.go ++ "\x00" ++ std.fmt.comptimePrint("{d}\x00", .{f.offset});
+            const errors: []const [:0]const u8 = if (canFail(Return))
+                @typeInfo(@typeInfo(Return).error_union.error_set).error_set.error_names orelse &.{}
+            else
+                &.{};
+            text = text ++ std.fmt.comptimePrint("{d}\x00", .{errors.len});
+            for (errors) |e| text = text ++ e ++ "\x00";
             return text;
         }
     };

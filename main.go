@@ -8,7 +8,8 @@
 //	zigo [flags] project-dir
 //
 // Given a .zig file, zigo compiles it with its own root module, which turns
-// Zig panics into Go panics. If the current directory has a build.zig and
+// Zig panics into Go panics. The file's pub functions become Go functions, as
+// do the library's exported ones. Zig's slices and errors become Go's. If the current directory has a build.zig and
 // contains the file, the library can import the modules build.zig gives it.
 // Given a directory with a build.zig, zigo runs
 // zig build with -Dtarget, -Dcpu and -Doptimize for each platform, and links
@@ -22,14 +23,14 @@
 // memory image, along with the parts of libc it uses, if any. It writes the
 // image and Go source into the output package:
 //
-//	zigo.go                    a Go function for each exported function
+//	zigo.go                    a Go function for each pub or exported one
 //	zigo_<os>_<arch>.go        the image description and function offsets
 //	zigo_<os>_<arch>.zigo      the image contents and its tables
 //	zigo_other.go              stubs for platforms zigo does not support yet
 //	zig/                       the library's copy of zigo's runtime
 //
-// Exported functions whose signatures zigo does not support are skipped, and
-// listed in zigo.go.
+// Functions whose signatures zigo does not support are skipped, and listed in
+// zigo.go.
 //
 // Commit the generated files: building the Go package then needs only Go.
 // Typically run with go generate:
@@ -95,7 +96,7 @@ func parseArgs(args []string) (command, error) {
 	fs.StringVar(&c.out, "o", ".", "output Go package `directory`")
 	fs.StringVar(&c.pkg, "pkg", "", "Go package `name` (default $GOPACKAGE, else the output directory's name)")
 	fs.StringVar(&c.optimize, "O", "ReleaseSafe", "Zig optimize `mode`: ReleaseSafe, ReleaseFast, ReleaseSmall or Debug")
-	fs.StringVar(&c.exportPrefix, "export", "", "only functions whose names start with `prefix` become Go functions")
+	fs.StringVar(&c.exportPrefix, "export", "", "only pub and exported functions whose names start with `prefix` become Go functions")
 	fs.StringVar(&c.trim, "trim", "", "`prefix` to remove from Zig function names in Go names")
 	fs.StringVar(&c.libPattern, "lib", "lib/*.a", "build mode: the static library zig build installs, as a `pattern` under its prefix")
 	fs.StringVar(&stack, "stack", "1M", "the `size` of the stacks the library runs on, such as 256K or 8M")
@@ -151,6 +152,7 @@ type library struct {
 	exports  []export
 	types    []*cType // That the exports pass by value.
 	skips    []skipped
+	docs     libraryDocs
 	warnings []string
 }
 
@@ -209,14 +211,14 @@ func generate(input, out, pkg string, o options, keep bool) error {
 	if impl["zigo_other.go"], err = otherSource(env.version, importPath, name, built, exports); err != nil {
 		return fmt.Errorf("formatting generated code: %w", err)
 	}
-	runtime, err := runtimeFiles(env.version, usedFeatures(images), layout{stackSize: o.stackSize})
+	runtime, err := runtimeFiles(env.version, usedFeatures(images, exports), layout{stackSize: o.stackSize})
 	if err != nil {
 		return fmt.Errorf("copying the runtime: %w", err)
 	}
 	for file, data := range runtime {
 		impl[path.Join(runtimeDir, file)] = data
 	}
-	wrappers, err := wrapperSource(env.version, pkg, importPath, name, exports, lib.types, skips, o.trim)
+	wrappers, err := wrapperSource(env.version, pkg, importPath, name, exports, lib.types, skips, lib.docs, o.trim)
 	if err != nil {
 		return fmt.Errorf("formatting generated code: %w", err)
 	}
@@ -226,8 +228,11 @@ func generate(input, out, pkg string, o options, keep bool) error {
 	for _, s := range skips {
 		fmt.Fprintf(os.Stderr, "zigo: skipped %s: %s\n", s.name, s.reason)
 	}
-	fast, sometimes := 0, 0
+	fast, sometimes, count := 0, 0, 0
 	for _, e := range exports {
+		if !e.internal {
+			count++
+		}
 		switch {
 		case e.fastOnSome():
 			sometimes++
@@ -236,7 +241,7 @@ func generate(input, out, pkg string, o options, keep bool) error {
 		}
 	}
 	fmt.Fprintf(os.Stderr, "zigo: %s mode: %d of %d functions use the fast path, and %d more do on some platforms\n",
-		o.mode, fast, len(exports), sometimes)
+		o.mode, fast, count, sometimes)
 	for _, t := range built {
 		img := images[t.String()]
 		tl := ""
@@ -248,7 +253,7 @@ func generate(input, out, pkg string, o options, keep bool) error {
 			lc = fmt.Sprintf(", with libc for %d functions", n)
 		}
 		fmt.Fprintf(os.Stderr, "zigo: %s: %d functions, %d skipped, %s in memory, %d pointers to relocate%s%s\n",
-			t, len(img.exports), len(skips), size(img.memSize), len(img.relocs), tl, lc)
+			t, count, len(skips), size(img.memSize), len(img.relocs), tl, lc)
 	}
 	return nil
 }
@@ -278,6 +283,7 @@ func (b builder) image(t target, optimize string, signatures bool) (*image, erro
 	// zigObject is the one built with zigo's module.
 	var objects, inputs, exports []string
 	var zigObject string
+	prefix := o.exportPrefix
 	if b.project {
 		// The project's library brings its own compiler-rt; zigo's only
 		// fills in what is missing.
@@ -286,6 +292,7 @@ func (b builder) image(t target, optimize string, signatures bool) (*image, erro
 			return nil, err
 		}
 		objects, inputs, exports, zigObject = append(members, support), []string{support, lib}, names, support
+		prefix = ""
 	} else {
 		obj, names, err := compile(work, b.src, t, b.input, b.module, o)
 		if err != nil {
@@ -303,29 +310,43 @@ func (b builder) image(t target, optimize string, signatures bool) (*image, erro
 			exports = append(exports, e.symbol())
 		}
 	}
+	// For parameters' names.
+	var sources []string
+	if signatures {
+		defined, err := definedSymbols(zigObject)
+		if err != nil {
+			return nil, err
+		}
+		for name := range defined {
+			if strings.HasPrefix(name, sourcePrefix+prefix) {
+				sources = append(sources, name)
+			}
+		}
+		slices.Sort(sources)
+	}
 	var img *image
 	if t.goos == "darwin" {
-		img, err = b.darwinImage(work, t, slices.Concat(adapters, objects), objects, exports, signatures)
+		img, err = b.darwinImage(work, t, slices.Concat(adapters, objects), objects, exports, sources, signatures)
 	} else {
-		img, err = b.linuxImage(work, t, objects, inputs, exports, signatures)
+		img, err = b.linuxImage(work, t, objects, inputs, exports, sources, signatures)
+	}
+	if err == nil {
+		err = img.readSchemas(zigObject, prefix)
 	}
 	if err != nil {
-		return nil, fmt.Errorf("%s %s build: %w", t, optimize, err)
-	}
-	if img.rowFuncs, err = readRowFuncs(zigObject); err != nil {
 		return nil, fmt.Errorf("%s %s build: %w", t, optimize, err)
 	}
 	return img, nil
 }
 
 // darwinImage links objects for macOS, and reads the result. Those in
-// library are the library's own.
-func (b builder) darwinImage(work string, t target, objects, library, exports []string, signatures bool) (*image, error) {
+// library are the library's own. It also keeps the symbols in sources.
+func (b builder) darwinImage(work string, t target, objects, library, exports, sources []string, signatures bool) (*image, error) {
 	support, err := darwinSupport(b.cache, t, b.zig.version)
 	if err != nil {
 		return nil, err
 	}
-	linked, err := linkDarwin(work, t, append(objects, support))
+	linked, err := linkDarwin(work, t, append(objects, support), sources)
 	if err != nil {
 		return nil, err
 	}
@@ -340,8 +361,8 @@ func (b builder) darwinImage(work string, t target, objects, library, exports []
 }
 
 // linuxImage links inputs for Linux, with libc if objects, which are in
-// them, need it, and reads the result.
-func (b builder) linuxImage(work string, t target, objects, inputs, exports []string, signatures bool) (*image, error) {
+// them, need it, and reads the result. It also keeps the symbols in sources.
+func (b builder) linuxImage(work string, t target, objects, inputs, exports, sources []string, signatures bool) (*image, error) {
 	rt, err := compilerRT(b.cache, t, b.zig.version)
 	if err != nil {
 		return nil, err
@@ -356,7 +377,7 @@ func (b builder) linuxImage(work string, t target, objects, inputs, exports []st
 	if err != nil {
 		return nil, err
 	}
-	roots := exports
+	roots := slices.Concat(exports, sources)
 	missing, err := missingSymbols(objects, provided)
 	if err != nil {
 		return nil, err
@@ -367,7 +388,7 @@ func (b builder) linuxImage(work string, t target, objects, inputs, exports []st
 			return nil, err
 		}
 		inputs = append(inputs, libcInputs...)
-		roots = append(slices.Clone(exports), libcInitName, threadInitName)
+		roots = append(roots, libcInitName, threadInitName)
 	}
 	linked, err := link(work, t, roots, slices.Concat([]string{memory}, inputs, []string{rt})...)
 	if err != nil {
@@ -555,11 +576,20 @@ func buildLibrary(input string, o options, keep bool) (*library, error) {
 		return nil, err
 	}
 	exports, skips := sigs.exports, sigs.skipped
+	if len(exports) == 0 {
+		_, skips, err := addFunctions(nil, skips, sigs, nil)
+		if err != nil {
+			return nil, err
+		}
+		return nil, noFunctions(skips)
+	}
 	b.adapters = exports
-	needAdapters := slices.ContainsFunc(exports, func(e export) bool { return e.adapter() != noAdapter })
+	// Whether that build has what others do: it has no adapters, and keeps
+	// pointers to the pub functions.
+	same := len(sigs.sources) == 0 && !slices.ContainsFunc(exports, func(e export) bool { return e.adapter() != noAdapter })
 	images := map[string]*image{}
 	for _, t := range o.platforms {
-		if t.String() == reference.String() && o.optimize == "Debug" && !needAdapters {
+		if t.String() == reference.String() && o.optimize == "Debug" && same {
 			images[t.String()] = sigs
 			continue
 		}
@@ -571,10 +601,25 @@ func buildLibrary(input string, o options, keep bool) (*library, error) {
 		}
 	}
 	exports, skips = checkPlatforms(exports, skips, images)
+	if exports, skips, err = addFunctions(exports, skips, sigs, images); err != nil {
+		return nil, err
+	}
 	if err := addRowFuncs(exports, sigs.rowFuncs, images); err != nil {
 		return nil, err
 	}
-	types := nameTypes(exports, o.trim)
+	// Not for a project's own functions, as zigo does not know its modules.
+	var docs libraryDocs
+	main := input
+	if project {
+		main = o.add
+	}
+	if main != "" {
+		if docs, err = readDocs(work, cache, env.version, main, o.modules, exports, sigs.typePositions); err != nil {
+			return nil, err
+		}
+		docs.setParameterNames(exports)
+	}
+	types := nameTypes(exports, docs.names, o.trim)
 	for _, t := range o.platforms {
 		img := images[t.String()]
 		// Each platform's functions, with the Debug build's signatures.
@@ -586,7 +631,7 @@ func buildLibrary(input string, o options, keep bool) (*library, error) {
 		for _, e := range exports {
 			addr, ok := addrs[e.symbol()]
 			if !ok {
-				return nil, fmt.Errorf("%s: export fn %s is missing from the %s build", t, e.name, o.optimize)
+				return nil, fmt.Errorf("%s: %s is missing from the %s build", t, e.zigName(), o.optimize)
 			}
 			e.addr = addr
 			img.exports = append(img.exports, e)
@@ -605,13 +650,26 @@ func buildLibrary(input string, o options, keep bool) (*library, error) {
 		}
 	}
 	if len(exports) == 0 {
-		return nil, fmt.Errorf("the library exports no functions zigo can call; mark them with `export fn`")
+		return nil, noFunctions(skips)
 	}
 	if err := checkNames(exports, o.trim); err != nil {
 		return nil, err
 	}
 	exports, warnings := fastPath(exports, images, o.mode, o.fast)
-	return &library{name: name, zig: env, images: images, exports: exports, types: types, skips: skips, warnings: warnings}, nil
+	return &library{name: name, zig: env, images: images, exports: exports, types: types, skips: skips,
+		docs: docs, warnings: append(docs.warnings, warnings...)}, nil
+}
+
+// noFunctions is the error for a library with no functions zigo can call.
+func noFunctions(skips []skipped) error {
+	text := "the library has no functions zigo can call; mark them with `pub`"
+	if len(skips) > 0 {
+		text += ". It skipped:"
+	}
+	for _, s := range skips {
+		text += "\n" + s.name + ": " + s.reason
+	}
+	return errors.New(text)
 }
 
 // matchName reports whether a -fast pattern matches a Zig function name.
@@ -637,11 +695,14 @@ func moduleName(lib string) string {
 func checkNames(exports []export, trim string) error {
 	seen := map[string]string{}
 	for _, e := range exports {
+		if e.internal {
+			continue
+		}
 		n := e.goName(trim)
 		if other, ok := seen[n]; ok {
-			return fmt.Errorf("export fn %s and %s both become Go function %s", other, e.name, n)
+			return fmt.Errorf("the functions %s and %s both become Go function %s", other, e.zigName(), n)
 		}
-		seen[n] = e.name
+		seen[n] = e.zigName()
 	}
 	return nil
 }

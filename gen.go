@@ -52,12 +52,22 @@ func (s *source) blank() { s.nl() }
 // comment adds a group of // comment lines, each on its own line. An empty
 // line is a bare //; a line starting with go: is a directive.
 func (s *source) comment(lines ...string) *ast.CommentGroup {
+	return s.addComment(lines, true)
+}
+
+// docComment adds a comment with lines from goComment. They are from the
+// library, so none of them are directives.
+func (s *source) docComment(lines []string) *ast.CommentGroup {
+	return s.addComment(lines, false)
+}
+
+func (s *source) addComment(lines []string, directives bool) *ast.CommentGroup {
 	g := &ast.CommentGroup{}
 	for _, l := range lines {
 		text := "//"
 		switch {
 		case l == "":
-		case strings.HasPrefix(l, "go:"):
+		case directives && strings.HasPrefix(l, "go:"), strings.HasPrefix(l, "\t"):
 			text += l
 		default:
 			text += " " + l
@@ -380,7 +390,7 @@ func otherSource(zigVersion, importPath, lib string, built []target, exports []e
 
 // wrapperSource is the Go file with a function per export.
 // types are the types nameTypes returned.
-func wrapperSource(zigVersion, pkg, importPath, lib string, exports []export, types []*cType, skips []skipped, trim string) ([]byte, error) {
+func wrapperSource(zigVersion, pkg, importPath, lib string, exports []export, types []*cType, skips []skipped, docs libraryDocs, trim string) ([]byte, error) {
 	s := newSource()
 	s.header(zigVersion, lib)
 	if len(skips) > 0 {
@@ -392,6 +402,15 @@ func wrapperSource(zigVersion, pkg, importPath, lib string, exports []export, ty
 		s.blank()
 	}
 	hasRows := slices.ContainsFunc(exports, func(e export) bool { return e.rows != nil })
+	taken := takenNames(exports, trim)
+	errorName := errorType
+	if slices.ContainsFunc(exports, func(e export) bool { return !e.internal && e.goName(trim) == errorType }) {
+		errorName = "zig." + errorType
+	}
+	for _, t := range types {
+		taken[t.goName] = true
+	}
+	errs := libraryErrors(exports, docs, taken)
 	return s.print(pkg, func() []ast.Decl {
 		var std []string
 		if hasRows {
@@ -401,12 +420,12 @@ func wrapperSource(zigVersion, pkg, importPath, lib string, exports []export, ty
 			std = append(std, "math")
 		}
 		if slices.ContainsFunc(exports, func(e export) bool {
-			return e.rows == nil && (e.adapter() == blockAdapter || slices.ContainsFunc(e.params, func(p param) bool {
+			return e.rows == nil && !e.internal && (e.adapter() == blockAdapter || slices.ContainsFunc(e.goParams(), func(p goParam) bool {
 				return p.typ.kind == kindPointer || p.typ.kind == kindString || p.typ.kind == kindSlice
 			}))
 		}) {
 			std = append(std, "runtime", "unsafe")
-		} else if hasRows {
+		} else if hasRows || slices.ContainsFunc(exports, export.hasOut) {
 			std = append(std, "unsafe")
 		}
 		decls := []ast.Decl{s.importDecl(std, []string{importPath + "/" + implDir, runtimePath(importPath)})}
@@ -415,7 +434,7 @@ func wrapperSource(zigVersion, pkg, importPath, lib string, exports []export, ty
 			"reports whether this platform supports it.")
 		decls = append(decls, s.varDecl(doc, "zigoLib", nil, callExpr(selector("zig", "New"), selector(implDir, "Image"))))
 		alias := func(name string, doc ...string) {
-			if slices.ContainsFunc(exports, func(e export) bool { return e.goName(trim) == name }) {
+			if slices.ContainsFunc(exports, func(e export) bool { return !e.internal && e.goName(trim) == name }) {
 				return
 			}
 			s.blank()
@@ -426,13 +445,17 @@ func wrapperSource(zigVersion, pkg, importPath, lib string, exports []export, ty
 		}
 		alias(panicType, "Panic is the value of the Go panic that a panic in the library becomes. Its",
 			"ZigoPanic method is the same for every zigo library.")
-		if hasRows {
+		if hasRows || slices.ContainsFunc(exports, export.fails) {
 			alias(errorType, "Error is an error that the library returned: its name in Zig, such as",
 				"\"OutOfMemory\". To check for one, use errors.Is(err, Error(\"OutOfMemory\")).")
 		}
+		if len(errs) > 0 {
+			s.blank()
+			decls = append(decls, s.errorConsts(errs, errorName))
+		}
 		for _, t := range types {
 			s.blank()
-			decls = append(decls, s.typeDecls(t)...)
+			decls = append(decls, s.typeDecls(t, docs)...)
 		}
 		raw := map[string]bool{}
 		for _, e := range exports {
@@ -443,33 +466,79 @@ func wrapperSource(zigVersion, pkg, importPath, lib string, exports []export, ty
 			}
 		}
 		for _, e := range exports {
+			if e.internal {
+				continue
+			}
 			s.blank()
 			if e.rows != nil {
 				decls = append(decls, s.rowWrapper(e, trim))
 			} else {
-				decls = append(decls, s.wrapper(e, trim))
+				decls = append(decls, s.wrapper(e, trim, docs.functions[e.name], errs))
 			}
 		}
-		return decls
+		return append(decls, s.copyFuncs(exports)...)
 	})
 }
 
-// wrapper is the Go function calling export e.
-func (s *source) wrapper(e export, trim string) *ast.FuncDecl {
-	goName := exportedName(e.name, trim)
-	doc := s.comment(fmt.Sprintf("%s calls the Zig function %s.", goName, e.name))
+// wrapper is the Go function calling export e, which has a comment in Zig,
+// or "". errs are the library's errors.
+func (s *source) wrapper(e export, trim, comment string, errs []libraryError) *ast.FuncDecl {
+	goName := e.goName(trim)
+	lines := goComment(goName, nameFirst(comment, e.name, goName))
+	if e.function != nil {
+		lines = e.function.doc(goName, comment, errs)
+	} else if lines == nil {
+		lines = []string{fmt.Sprintf("%s calls the Zig function %s.", goName, e.name)}
+	}
+	doc := s.docComment(lines)
 	fn := &ast.FuncDecl{Doc: doc, Name: ident(goName), Type: &ast.FuncType{Params: &ast.FieldList{}}}
 	fn.Type.Func = s.nl()
 
 	ptr := func(x ast.Expr) ast.Expr {
 		return callExpr(selector("zig", "Ptr"), callExpr(selector("unsafe", "Pointer"), x))
 	}
+	unsafePointer := func(x ast.Expr) ast.Expr { return callExpr(selector("unsafe", "Pointer"), x) }
 	var args []ast.Expr
-	var keep, names []string
-	for i, p := range e.params {
+	var types []string
+	// values are the C function's parameters, for a block.
+	var values []ast.Expr
+	// keep are what to keep alive until it has copied the result, which can
+	// point to them.
+	var keep []ast.Expr
+	pointer := func(x ast.Expr) {
+		values = append(values, unsafePointer(x))
+		args = append(args, ptr(x))
+	}
+	params := e.goParams()
+	for i, p := range params {
 		n := paramName(p.name, i)
-		names = append(names, n)
+		types = append(types, p.typ.name)
 		fn.Type.Params.List = append(fn.Type.Params.List, &ast.Field{Names: []*ast.Ident{ident(n)}, Type: typeExpr(p.typ.name)})
+		switch p.mode {
+		case modeEnum:
+			values = append(values, callExpr(ident(p.valueParam.typ.scalar.name), ident(n)))
+			args = append(args, callExpr(ident("uintptr"), ident(n)))
+			continue
+		case modeValue:
+			address := &ast.UnaryExpr{Op: token.AND, X: ident(n)}
+			pointer(address)
+			keep = append(keep, address)
+			continue
+		case modeOptional, modeConstPointer:
+			pointer(ident(n))
+			keep = append(keep, ident(n))
+			continue
+		case modePointer:
+			if p.changed() {
+				pointer(ident(copyOf(n)))
+				keep = append(keep, ident(copyOf(n)))
+			} else {
+				pointer(ident(n))
+				keep = append(keep, ident(n))
+			}
+			continue
+		}
+		values = append(values, ident(n))
 		switch p.typ.kind {
 		case kindInt:
 			args = append(args, callExpr(ident("uintptr"), ident(n)))
@@ -484,17 +553,82 @@ func (s *source) wrapper(e export, trim string) *ast.FuncDecl {
 			} else {
 				args = append(args, ptr(ident(n)))
 			}
-			keep = append(keep, n)
+			keep = append(keep, ident(n))
 		case kindString:
 			args = append(args, ptr(callExpr(selector("unsafe", "StringData"), ident(n))), callExpr(ident("uintptr"), callExpr(ident("len"), ident(n))))
-			keep = append(keep, n)
+			keep = append(keep, ident(n))
 		case kindSlice:
 			args = append(args, ptr(callExpr(selector("unsafe", "SliceData"), ident(n))), callExpr(ident("uintptr"), callExpr(ident("len"), ident(n))))
-			keep = append(keep, n)
+			keep = append(keep, ident(n))
 		}
 	}
-	if e.result != nil {
-		fn.Type.Results = &ast.FieldList{List: []*ast.Field{{Type: typeExpr(resultType(*e.result))}}}
+	if e.function != nil {
+		fn.Type.Params.List = joinParams(fn.Type.Params.List, types)
+	}
+	if e.hasOut() {
+		pointer(&ast.UnaryExpr{Op: token.AND, X: ident("zigoOut")})
+	}
+	if e.function != nil && e.function.memory {
+		memory := callExpr(selector("zigoMemory", "Pointer"))
+		values = append(values, memory)
+		args = append(args, callExpr(selector("zig", "Ptr"), memory))
+	}
+	optional := e.function != nil && e.function.optional
+	// results are what it returns, given the call's result.
+	results := func(r ast.Expr) []ast.Expr {
+		var list []ast.Expr
+		switch {
+		case e.hasOut():
+			list = append(list, ident("zigoOut"))
+		case e.function != nil && e.function.result.mode == modeEnum:
+			list = append(list, callExpr(typeExpr(e.resultTypes()[0]), r))
+		case e.result != nil && !e.fails() && !optional:
+			list = append(list, convertResult(*e.result, r))
+		}
+		if optional {
+			list = append(list, &ast.BinaryExpr{X: r, Op: token.EQL, Y: intLit(0)})
+		}
+		if e.fails() {
+			list = append(list, callExpr(selector("zig", "ErrorNamed"), r))
+		}
+		return list
+	}
+	resultTypes := e.resultTypes()
+	if resultTypes != nil {
+		fn.Type.Results = &ast.FieldList{}
+		for _, t := range resultTypes {
+			fn.Type.Results.List = append(fn.Type.Results.List, &ast.Field{Type: typeExpr(t)})
+		}
+	}
+	// after are the statements after the call that copy what Zig owns.
+	after := func() []ast.Stmt {
+		if !e.copies() {
+			return nil
+		}
+		copier := ident("zigoCopier")
+		var list []ast.Stmt
+		if slices.ContainsFunc(e.function.copied(), (*cType).usesCopier) {
+			list = append(list, &ast.AssignStmt{Lhs: []ast.Expr{identAt(s.nl(), copier.Name)}, Tok: token.DEFINE,
+				Rhs: []ast.Expr{&ast.UnaryExpr{Op: token.AND, X: &ast.CompositeLit{Type: selector("zig", "Copier")}}}})
+		}
+		for i, p := range params {
+			if !p.changed() {
+				continue
+			}
+			n := paramName(p.name, i)
+			check := &ast.IfStmt{If: s.nl(), Cond: &ast.BinaryExpr{X: ident(n), Op: token.NEQ, Y: ident("nil")}, Body: &ast.BlockStmt{}}
+			check.Body.List = s.copyStmts(copier, p.valueParam.typ, pointedTo(ident(copyOf(n))), 0)
+			check.Body.List = append(check.Body.List, &ast.AssignStmt{
+				Lhs: []ast.Expr{&ast.StarExpr{Star: s.nl(), X: ident(n)}}, Tok: token.ASSIGN,
+				Rhs: []ast.Expr{&ast.StarExpr{X: ident(copyOf(n))}},
+			})
+			check.Body.Rbrace = s.nl()
+			list = append(list, check)
+		}
+		if r := e.function.result; r.mode == modeValue && r.typ.hasPointer() {
+			list = append(list, s.copyStmts(copier, e.function.result.typ, ident("zigoOut"), 0)...)
+		}
+		return list
 	}
 
 	// call returns the statements that call it with a method, Call or Fast.
@@ -506,31 +640,66 @@ func (s *source) wrapper(e export, trim string) *ast.FuncDecl {
 		var list []ast.Stmt
 		switch {
 		case e.adapter() == blockAdapter:
-			return s.blockWrapper(e, names, invoke)
+			return s.blockWrapper(e, values, results, after, invoke)
 		case e.result == nil:
 			list = append(list, &ast.ExprStmt{X: invoke(s.nl(), args...)})
-		case len(keep) == 0:
-			list = append(list, &ast.ReturnStmt{Return: s.nl(), Results: []ast.Expr{convertResult(*e.result, invoke(token.NoPos, args...))}})
+		case len(keep) == 0 && !e.hasOut() && !e.copies():
+			list = append(list, &ast.ReturnStmt{Return: s.nl(), Results: results(invoke(token.NoPos, args...))})
 		default:
 			list = append(list, &ast.AssignStmt{Lhs: []ast.Expr{identAt(s.nl(), "zigoR")}, Tok: token.DEFINE, Rhs: []ast.Expr{invoke(token.NoPos, args...)}})
 		}
+		list = append(list, after()...)
 		for _, k := range keep {
 			pos := s.nl()
-			list = append(list, &ast.ExprStmt{X: callExpr(&ast.SelectorExpr{X: identAt(pos, "runtime"), Sel: ident("KeepAlive")}, ident(k))})
+			list = append(list, &ast.ExprStmt{X: callExpr(&ast.SelectorExpr{X: identAt(pos, "runtime"), Sel: ident("KeepAlive")}, k)})
 		}
-		if e.result != nil && len(keep) > 0 {
-			list = append(list, &ast.ReturnStmt{Return: s.nl(), Results: []ast.Expr{convertResult(*e.result, ident("zigoR"))}})
+		if e.hasOut() || e.result != nil && len(keep) > 0 {
+			list = append(list, &ast.ReturnStmt{Return: s.nl(), Results: results(ident("zigoR"))})
 		}
 		return list
 	}
 	body := &ast.BlockStmt{Lbrace: fn.Type.Func}
+	var start []ast.Stmt
+	if e.hasOut() {
+		spec := &ast.ValueSpec{Names: []*ast.Ident{ident("zigoOut")}, Type: typeExpr(resultTypes[0])}
+		start = append(start, &ast.DeclStmt{Decl: &ast.GenDecl{Tok: token.VAR, TokPos: s.nl(), Specs: []ast.Spec{spec}}})
+	}
+	if e.fails() {
+		check := &ast.IfStmt{If: s.nl(), Body: &ast.BlockStmt{},
+			Cond: &ast.UnaryExpr{Op: token.NOT, X: callExpr(selector("zigoLib", "Available"))}}
+		unsupported := &ast.ReturnStmt{Return: s.nl()}
+		if e.hasOut() {
+			unsupported.Results = append(unsupported.Results, ident("zigoOut"))
+		}
+		if optional {
+			unsupported.Results = append(unsupported.Results, ident("false"))
+		}
+		unsupported.Results = append(unsupported.Results, selector("zig", "ErrUnsupported"))
+		check.Body.List = []ast.Stmt{unsupported}
+		check.Body.Rbrace = s.nl()
+		start = append(start, check)
+	}
+	if e.function != nil && e.function.memory {
+		start = append(start,
+			&ast.AssignStmt{Lhs: []ast.Expr{identAt(s.nl(), "zigoMemory")}, Tok: token.DEFINE, Rhs: []ast.Expr{
+				callExpr(selector("zig", "NewMemory"), ident("zigoLib"), selector(implDir, "Fn_"+freeMemory)),
+			}},
+			&ast.DeferStmt{Defer: s.nl(), Call: callExpr(selector("zigoMemory", "Free"))})
+	}
+	for i, p := range params {
+		if p.changed() {
+			n := paramName(p.name, i)
+			start = append(start, &ast.AssignStmt{Lhs: []ast.Expr{identAt(s.nl(), copyOf(n))}, Tok: token.DEFINE,
+				Rhs: []ast.Expr{callExpr(selector("zig", "CopyOf"), ident(n))}})
+		}
+	}
 	// Why the call takes the path it does, above the call.
 	switch {
 	case e.fastOnSome():
 		s.comment(wrapComment("Fast path where zigo proved it bounded, and regular path elsewhere: " + e.unboundedReason + ".")...)
 		check := &ast.IfStmt{If: s.nl(), Cond: selector(implDir, fastName(e)), Body: &ast.BlockStmt{}}
 		check.Body.List = call("Fast")
-		if e.result == nil {
+		if resultTypes == nil {
 			check.Body.List = append(check.Body.List, &ast.ReturnStmt{Return: s.nl()})
 		}
 		check.Body.Rbrace = s.nl()
@@ -548,6 +717,7 @@ func (s *source) wrapper(e export, trim string) *ast.FuncDecl {
 		}
 		body.List = call("Call")
 	}
+	body.List = append(start, body.List...)
 	body.Rbrace = s.nl()
 	fn.Body = body
 	return fn
@@ -606,15 +776,24 @@ func runtimePath(importPath string) string { return importPath + "/" + implDir +
 const panicType = "Panic"
 
 // errorType is the same for its type for Zig errors, in libraries with
-// streams or bulk input.
+// streams, bulk input, or functions that return them.
 const errorType = "Error"
 
 // offsetName is the constant in implDir holding an export's offset.
-func offsetName(e export) string { return "Fn_" + e.name }
+func offsetName(e export) string { return "Fn_" + offsetSuffix(e) }
 
 // fastName is the constant in implDir for whether a platform uses the fast
 // path for an export, if only some platforms do.
-func fastName(e export) string { return "Fast_" + e.name }
+func fastName(e export) string { return "Fast_" + offsetSuffix(e) }
+
+// offsetSuffix is e's name in constants. Those of streams and bulk input are
+// their symbols.
+func offsetSuffix(e export) string {
+	if e.function != nil {
+		return e.zigName()
+	}
+	return e.name
+}
 
 // exportedName turns a Zig function name into an exported Go name:
 // walk_tree becomes WalkTree. trim is removed from the front first.

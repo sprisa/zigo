@@ -29,13 +29,15 @@ func Divide(a uint64, b uint64) uint64 {
 	return uint64(zigoLib.Fast2(__zigo__.Fn_divide, uintptr(a), uintptr(b)))
 }
 
-// KeepLibcState calls the Zig function keep_libc_state.
+// Checks that errno and malloc's memory stay this call's own while it
+// sleeps.
 func KeepLibcState(value int32) bool {
 	// Regular path: on linux/amd64, it loops.
 	return uint8(zigoLib.Call1(__zigo__.Fn_keep_libc_state, uintptr(value))) != 0
 }
 
-// UseStack calls the Zig function use_stack.
+// UseStack uses at least kib KiB of stack, and returns how many KiB apart the
+// outermost and innermost frames are.
 func UseStack(kib uint32) uint32 {
 	// Regular path: on linux/amd64, it calls portable.recurse, which is
 	// unbounded: it recurses through portable.recurse.

@@ -26,6 +26,10 @@ type buildModules struct {
 	deps []string
 	// modules are the modules, each after its own imports.
 	modules []string
+	// list is what modules.zig printed for them, and count is how many are in
+	// it, with the library's own. They are empty if it found none.
+	list  string
+	count int
 }
 
 // readModules returns the modules that build.zig in the current directory
@@ -45,7 +49,7 @@ func readModules(cacheDir, zigVersion, lib, module string) (buildModules, error)
 		}
 		return buildModules{}, err
 	}
-	helper, err := modulesHelper(cacheDir, zigVersion)
+	helper, err := helperProgram(cacheDir, zigVersion, "modules", modulesSource)
 	if err != nil {
 		return buildModules{}, err
 	}
@@ -63,7 +67,7 @@ func readModules(cacheDir, zigVersion, lib, module string) (buildModules, error)
 
 // parseModules makes zig's arguments from modules.zig's output.
 func parseModules(list, module string) (buildModules, error) {
-	var b buildModules
+	b := buildModules{list: list}
 	if list == "" {
 		return b, nil
 	}
@@ -79,6 +83,7 @@ func parseModules(list, module string) (buildModules, error) {
 	// A module is always listed after one that imports it.
 	names := []string{module}
 	for i := 0; len(fields) > 0; i++ {
+		b.count++
 		path := next()
 		var deps []string
 		for name := next(); name != ""; name = next() {
@@ -114,27 +119,28 @@ func uniqueName(names []string, name string) string {
 	return unique
 }
 
-// modulesHelper returns the program built from modules.zig. The format of
-// build.zig's configuration depends on the Zig version, so zigo builds it
-// once for each one, and keeps it in cacheDir.
-func modulesHelper(cacheDir, zigVersion string) (string, error) {
+// helperProgram returns a program built from source, which uses the parts of
+// Zig's standard library that depend most on the Zig version: the format of
+// build.zig's configuration, and Zig's parser. zigo builds it once for each
+// version, and keeps it in cacheDir.
+func helperProgram(cacheDir, zigVersion, name string, source []byte) (string, error) {
 	h := sha256.New()
-	fmt.Fprintf(h, "%s\x00%s\x00%s\x00%s", zigVersion, runtime.GOOS, runtime.GOARCH, modulesSource)
-	path := filepath.Join(cacheDir, fmt.Sprintf("modules-%x", h.Sum(nil)[:8]))
+	fmt.Fprintf(h, "%s\x00%s\x00%s\x00%s", zigVersion, runtime.GOOS, runtime.GOARCH, source)
+	path := filepath.Join(cacheDir, fmt.Sprintf("%s-%x", name, h.Sum(nil)[:8]))
 	if _, err := os.Stat(path); err == nil {
 		return path, nil
 	}
-	work, err := os.MkdirTemp(cacheDir, "modules-build-")
+	work, err := os.MkdirTemp(cacheDir, name+"-build-")
 	if err != nil {
 		return "", err
 	}
 	defer os.RemoveAll(work)
-	source, program := filepath.Join(work, "modules.zig"), filepath.Join(work, "modules")
-	if err := os.WriteFile(source, modulesSource, 0o644); err != nil {
+	file, program := filepath.Join(work, name+".zig"), filepath.Join(work, name)
+	if err := os.WriteFile(file, source, 0o644); err != nil {
 		return "", err
 	}
-	if err := run("", "modules helper", "zig", "build-exe", "-Mroot="+source, "-femit-bin="+program); err != nil {
-		return "", fmt.Errorf("zigo cannot read build.zig's modules with Zig %s, which it does not support: %w", zigVersion, err)
+	if err := run("", name+" helper", "zig", "build-exe", "-Mroot="+file, "-femit-bin="+program); err != nil {
+		return "", fmt.Errorf("zigo cannot build its %s helper with Zig %s, which it does not support: %w", name, zigVersion, err)
 	}
 	return path, os.Rename(program, path)
 }

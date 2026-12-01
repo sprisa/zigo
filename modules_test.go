@@ -337,7 +337,7 @@ func TestModulesUnsupportedZig(t *testing.T) {
 	source := modulesSource
 	defer func() { modulesSource = source }()
 	modulesSource = []byte("pub fn main() void { missing(); }\n")
-	_, err := modulesHelper(t.TempDir(), "0.99.0")
+	_, err := helperProgram(t.TempDir(), "0.99.0", "modules", modulesSource)
 	if err == nil || !strings.Contains(err.Error(), "Zig 0.99.0, which it does not support") {
 		t.Fatalf("got error %v, want an unsupported Zig version", err)
 	}

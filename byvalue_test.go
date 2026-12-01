@@ -148,7 +148,9 @@ func TestNameTypes(t *testing.T) {
 		return &cType{kind: cStruct, name: name, fields: fields, size: 8, align: 4}
 	}
 	fields := []cField{{name: "x", typ: integer}, {name: "y", typ: integer}}
-	arg := func(name string, typ *cType) param { return param{name, goType{kind: kindStruct, ctype: typ}} }
+	arg := func(name string, typ *cType) param {
+		return param{name: name, typ: goType{kind: kindStruct, ctype: typ}}
+	}
 	exports := []export{
 		{name: "lib_one", params: []param{
 			arg("a", structOf("lib_point", fields...)),
@@ -160,7 +162,7 @@ func TestNameTypes(t *testing.T) {
 		{name: "lib_two", params: []param{arg("a", structOf("lib_point", fields...))},
 			result: &goType{kind: kindStruct, ctype: structOf("", cField{name: "x", typ: float}, cField{name: "X", typ: float}, cField{typ: float})}},
 	}
-	types := nameTypes(exports, "lib_")
+	types := nameTypes(exports, nil, "lib_")
 	var got []string
 	for _, typ := range types {
 		got = append(got, typ.goName)
