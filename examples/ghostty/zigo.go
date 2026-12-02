@@ -944,14 +944,14 @@ func MouseEventGetMods(event unsafe.Pointer) uint16 {
 // MouseEventGetPosition calls the Zig function ghostty_mouse_event_get_position.
 func MouseEventGetPosition(event unsafe.Pointer) Pos {
 	// Fast path: zigo proved it bounded.
-	zigoArgs := &struct {
+	zigoArgs := struct {
 		a0 unsafe.Pointer
 		r  Pos
 	}{
-		a0: event,
+		a0: zig.Heap(event),
 	}
-	zigoLib.Fast1(__zigo__.Fn_ghostty_mouse_event_get_position, zig.Ptr(unsafe.Pointer(zigoArgs)))
-	runtime.KeepAlive(zigoArgs)
+	zigoLib.FastBlock(__zigo__.Fn_ghostty_mouse_event_get_position, unsafe.Pointer(&zigoArgs))
+	runtime.KeepAlive(&zigoArgs)
 	return zigoArgs.r
 }
 
@@ -991,16 +991,16 @@ func MouseEventSetMods(event unsafe.Pointer, mods uint16) int32 {
 // MouseEventSetPosition calls the Zig function ghostty_mouse_event_set_position.
 func MouseEventSetPosition(event unsafe.Pointer, pos Pos) int32 {
 	// Fast path: zigo proved it bounded.
-	zigoArgs := &struct {
+	zigoArgs := struct {
 		a0 unsafe.Pointer
 		a1 Pos
 		r  int32
 	}{
-		a0: event,
+		a0: zig.Heap(event),
 		a1: pos,
 	}
-	zigoLib.Fast1(__zigo__.Fn_ghostty_mouse_event_set_position, zig.Ptr(unsafe.Pointer(zigoArgs)))
-	runtime.KeepAlive(zigoArgs)
+	zigoLib.FastBlock(__zigo__.Fn_ghostty_mouse_event_set_position, unsafe.Pointer(&zigoArgs))
+	runtime.KeepAlive(&zigoArgs)
 	return zigoArgs.r
 }
 
@@ -1907,18 +1907,18 @@ func TerminalGridRef(terminal unsafe.Pointer, pt TerminalGridRefPt, outRef unsaf
 	// Regular path: on linux/amd64, it calls terminal.c.terminal.grid_ref,
 	// which is unbounded: it calls terminal.PageList.Pin.downOverflow, which
 	// is unbounded: it loops.
-	zigoArgs := &struct {
+	zigoArgs := struct {
 		a0 unsafe.Pointer
 		a1 TerminalGridRefPt
 		a2 unsafe.Pointer
 		r  int32
 	}{
-		a0: terminal,
+		a0: zig.Heap(terminal),
 		a1: pt,
-		a2: outRef,
+		a2: zig.Heap(outRef),
 	}
-	zigoLib.Call1(__zigo__.Fn_ghostty_terminal_grid_ref, zig.Ptr(unsafe.Pointer(zigoArgs)))
-	runtime.KeepAlive(zigoArgs)
+	zigoLib.CallBlock(__zigo__.Fn_ghostty_terminal_grid_ref, unsafe.Pointer(&zigoArgs))
+	runtime.KeepAlive(&zigoArgs)
 	return zigoArgs.r
 }
 
@@ -1927,18 +1927,18 @@ func TerminalGridRefTrack(terminal unsafe.Pointer, pt TerminalGridRefPt, outRef 
 	// Regular path: on linux/amd64, it calls
 	// terminal.c.terminal.grid_ref_track, which is unbounded: it calls through
 	// a register or memory.
-	zigoArgs := &struct {
+	zigoArgs := struct {
 		a0 unsafe.Pointer
 		a1 TerminalGridRefPt
 		a2 unsafe.Pointer
 		r  int32
 	}{
-		a0: terminal,
+		a0: zig.Heap(terminal),
 		a1: pt,
-		a2: outRef,
+		a2: zig.Heap(outRef),
 	}
-	zigoLib.Call1(__zigo__.Fn_ghostty_terminal_grid_ref_track, zig.Ptr(unsafe.Pointer(zigoArgs)))
-	runtime.KeepAlive(zigoArgs)
+	zigoLib.CallBlock(__zigo__.Fn_ghostty_terminal_grid_ref_track, unsafe.Pointer(&zigoArgs))
+	runtime.KeepAlive(&zigoArgs)
 	return zigoArgs.r
 }
 
@@ -1992,16 +1992,16 @@ func TerminalScrollViewport(terminal unsafe.Pointer, behavior TerminalScrollView
 	// Regular path: on linux/amd64, it calls
 	// terminal.c.terminal.scroll_viewport, which is unbounded: it jumps
 	// through a register or memory.
-	zigoArgs := &struct {
+	zigoArgs := struct {
 		a0 unsafe.Pointer
 		a1 TerminalScrollViewportBehavior
 		r  int32
 	}{
-		a0: terminal,
+		a0: zig.Heap(terminal),
 		a1: behavior,
 	}
-	zigoLib.Call1(__zigo__.Fn_ghostty_terminal_scroll_viewport, zig.Ptr(unsafe.Pointer(zigoArgs)))
-	runtime.KeepAlive(zigoArgs)
+	zigoLib.CallBlock(__zigo__.Fn_ghostty_terminal_scroll_viewport, unsafe.Pointer(&zigoArgs))
+	runtime.KeepAlive(&zigoArgs)
 	return zigoArgs.r
 }
 
@@ -2068,20 +2068,20 @@ func TerminalSelectionAdjust(terminal unsafe.Pointer, selection unsafe.Pointer, 
 func TerminalSelectionContains(terminal unsafe.Pointer, selection unsafe.Pointer, pt TerminalGridRefPt, outContains *bool) int32 {
 	// Regular path: on linux/amd64, it calls terminal.c.selection.contains,
 	// which is unbounded: it loops.
-	zigoArgs := &struct {
+	zigoArgs := struct {
 		a0 unsafe.Pointer
 		a1 unsafe.Pointer
 		a2 TerminalGridRefPt
 		a3 *bool
 		r  int32
 	}{
-		a0: terminal,
-		a1: selection,
+		a0: zig.Heap(terminal),
+		a1: zig.Heap(selection),
 		a2: pt,
-		a3: outContains,
+		a3: (*bool)(zig.Heap(unsafe.Pointer(outContains))),
 	}
-	zigoLib.Call1(__zigo__.Fn_ghostty_terminal_selection_contains, zig.Ptr(unsafe.Pointer(zigoArgs)))
-	runtime.KeepAlive(zigoArgs)
+	zigoLib.CallBlock(__zigo__.Fn_ghostty_terminal_selection_contains, unsafe.Pointer(&zigoArgs))
+	runtime.KeepAlive(&zigoArgs)
 	return zigoArgs.r
 }
 
@@ -2175,18 +2175,18 @@ func TrackedGridRefSet(ref unsafe.Pointer, terminal unsafe.Pointer, pt TerminalG
 	// Regular path: on linux/amd64, it calls
 	// terminal.c.grid_ref_tracked.tracked_grid_ref_set, which is unbounded: it
 	// calls terminal.PageList.untrackPin, which is unbounded: it loops.
-	zigoArgs := &struct {
+	zigoArgs := struct {
 		a0 unsafe.Pointer
 		a1 unsafe.Pointer
 		a2 TerminalGridRefPt
 		r  int32
 	}{
-		a0: ref,
-		a1: terminal,
+		a0: zig.Heap(ref),
+		a1: zig.Heap(terminal),
 		a2: pt,
 	}
-	zigoLib.Call1(__zigo__.Fn_ghostty_tracked_grid_ref_set, zig.Ptr(unsafe.Pointer(zigoArgs)))
-	runtime.KeepAlive(zigoArgs)
+	zigoLib.CallBlock(__zigo__.Fn_ghostty_tracked_grid_ref_set, unsafe.Pointer(&zigoArgs))
+	runtime.KeepAlive(&zigoArgs)
 	return zigoArgs.r
 }
 

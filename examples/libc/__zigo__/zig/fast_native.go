@@ -51,10 +51,10 @@ func (p *stackPool) addFastStack(pid int) {
 // assembly function runs: the goroutine is pinned to its P and cannot be
 // preempted, and a garbage collection waits for the call to return. It is
 // for calls that take at most microseconds.
-func (l *Library) fastCall(fn, a0, a1, a2, a3, a4, a5 uintptr) uintptr {
+func (l *Library) fastCall(fn uintptr, a *callArgs) uintptr {
 	base := l.load()
 	if !l.canFastCall() {
-		return l.call(fn, a0, a1, a2, a3, a4, a5)
+		return l.call(fn, a)
 	}
 	for {
 		pid := procPin()
@@ -64,7 +64,7 @@ func (l *Library) fastCall(fn, a0, a1, a2, a3, a4, a5 uintptr) uintptr {
 			l.stacks.addFastStack(pid)
 			continue
 		}
-		r, panicked := l.fastCallOn(s, base+fn, a0, a1, a2, a3, a4, a5)
+		r, panicked := l.fastCallOn(s, base+fn, a)
 		if panicked != 0 {
 			// Read the record before unpinning: another goroutine on this P
 			// would reuse the stack.
@@ -75,4 +75,14 @@ func (l *Library) fastCall(fn, a0, a1, a2, a3, a4, a5 uintptr) uintptr {
 		procUnpin()
 		return r
 	}
+}
+
+// ccallArgs is ccall for fast calls. The goroutine is pinned, so only its own
+// code could move its stack, by growing it. This cannot, so a can have
+// pointers to it.
+//
+//go:nosplit
+//go:norace
+func ccallArgs(fn uintptr, a *callArgs, top uintptr) (r, panicked uintptr) {
+	return ccall(fn, a[0], a[1], a[2], a[3], a[4], a[5], top)
 }

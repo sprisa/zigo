@@ -45,6 +45,10 @@ func ccallThreadLocalsArch(fn, a0, a1, a2, a3, a4, a5, stack, tp uintptr) (r, pa
 // without blocking signals.
 func fastThreadLocals() bool { return !iscgo }
 
-func ccallThreadLocalsUnblockedArch(fn, a0, a1, a2, a3, a4, a5, stack, tp uintptr) (r, panicked uintptr) {
-	return ccallThreadLocalsUnblocked(fn, a0, a1, a2, a3, a4, a5, stack, tp)
+// ccallThreadLocalsUnblockedArch is like ccallArgs.
+//
+//go:nosplit
+//go:norace
+func ccallThreadLocalsUnblockedArch(fn uintptr, a *callArgs, stack, tp uintptr) (r, panicked uintptr) {
+	return ccallThreadLocalsUnblocked(fn, a[0], a[1], a[2], a[3], a[4], a[5], stack, tp)
 }

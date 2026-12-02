@@ -21,14 +21,20 @@ func Ptr(p unsafe.Pointer) uintptr {
 	return escape(p)
 }
 
+// Heap is Ptr for a pointer in memory that a call's arguments point to.
+func Heap(p unsafe.Pointer) unsafe.Pointer {
+	escape(p)
+	return p
+}
+
 func escape(p unsafe.Pointer) uintptr
 
 // call runs the function at offset fn from the image start with six integer
 // or pointer arguments, and returns its integer or pointer result.
-func (l *Library) call(fn, a0, a1, a2, a3, a4, a5 uintptr) uintptr {
+func (l *Library) call(fn uintptr, a *callArgs) uintptr {
 	base := l.load()
 	s := l.stacks.get()
-	r, panicked := l.callOn(s, base+fn, a0, a1, a2, a3, a4, a5)
+	r, panicked := l.callOn(s, base+fn, a)
 	if panicked != 0 {
 		p := l.image.decodePanic(s.panicInfo(), base)
 		l.stacks.put(s)
@@ -38,7 +44,16 @@ func (l *Library) call(fn, a0, a1, a2, a3, a4, a5 uintptr) uintptr {
 	return r
 }
 
+// load returns the address that the library is at, and loads it first if it
+// is not loaded.
 func (l *Library) load() uintptr {
+	if base := l.loaded.Load(); base != 0 {
+		return base
+	}
+	return l.loadOnce()
+}
+
+func (l *Library) loadOnce() uintptr {
 	l.once.Do(func() {
 		if l.image == nil {
 			l.err = ErrUnsupported
@@ -61,6 +76,9 @@ func (l *Library) load() uintptr {
 				l.err = l.initialize(fn)
 			}
 		}
+		if l.err == nil {
+			l.loaded.Store(l.base)
+		}
 	})
 	if l.err != nil {
 		panic(l.err)
@@ -72,7 +90,7 @@ func (l *Library) load() uintptr {
 func (l *Library) initialize(fn uint64) error {
 	s := l.stacks.get()
 	defer l.stacks.put(s)
-	if _, panicked := l.callOn(s, l.base+uintptr(fn), 0, 0, 0, 0, 0, 0); panicked != 0 {
+	if _, panicked := l.callOn(s, l.base+uintptr(fn), &callArgs{}); panicked != 0 {
 		return l.image.decodePanic(s.panicInfo(), l.base)
 	}
 	return nil
@@ -161,12 +179,16 @@ func exitsyscall()
 func ccall(fn, a0, a1, a2, a3, a4, a5, stack uintptr) (r, panicked uintptr)
 
 // callInSyscall must not grow the goroutine stack between entersyscall and
-// exitsyscall, hence nosplit, and Zig runs on its own stack.
+// exitsyscall, hence nosplit, and Zig runs on its own stack. Go does not move
+// the stack of a goroutine that is in a system call, so a can have pointers to
+// it. They must not be read before entersyscall, as numbers: Go would not
+// change those. The race detector cannot run during one, hence norace.
 //
 //go:nosplit
-func callInSyscall(fn, a0, a1, a2, a3, a4, a5, top uintptr) (r, panicked uintptr) {
+//go:norace
+func callInSyscall(fn uintptr, a *callArgs, top uintptr) (r, panicked uintptr) {
 	entersyscall()
-	r, panicked = ccall(fn, a0, a1, a2, a3, a4, a5, top)
+	r, panicked = ccall(fn, a[0], a[1], a[2], a[3], a[4], a[5], top)
 	exitsyscall()
 	return r, panicked
 }

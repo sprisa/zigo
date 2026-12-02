@@ -508,8 +508,13 @@ func (s *source) wrapper(e export, trim, comment string, errs []libraryError) *a
 	// keep are what to keep alive until it has copied the result, which can
 	// point to them.
 	var keep []ast.Expr
+	blockOnStack := e.blockOnStack()
 	pointer := func(x ast.Expr) {
-		values = append(values, unsafePointer(x))
+		value := unsafePointer(x)
+		if blockOnStack {
+			value = callExpr(selector("zig", "Heap"), value)
+		}
+		values = append(values, value)
 		args = append(args, ptr(x))
 	}
 	params := e.goParams()
@@ -573,8 +578,20 @@ func (s *source) wrapper(e export, trim, comment string, errs []libraryError) *a
 		ctx := &ast.Field{Names: []*ast.Ident{ident(contextParam)}, Type: selector("context", "Context")}
 		fn.Type.Params.List = append([]*ast.Field{ctx}, fn.Type.Params.List...)
 	}
+	// outAt is where the result's address is in args, if the result is on the
+	// goroutine's stack and there is no block: see callArgs in the runtime.
+	outAt := -1
 	if e.hasOut() {
-		pointer(&ast.UnaryExpr{Op: token.AND, X: ident("zigoOut")})
+		out := &ast.UnaryExpr{Op: token.AND, X: ident("zigoOut")}
+		switch {
+		case blockOnStack:
+			values = append(values, unsafePointer(out))
+		case e.adapter() == blockAdapter || e.usesIO():
+			pointer(out)
+		default:
+			outAt = len(args)
+			args = append(args, unsafePointer(out))
+		}
 	}
 	if e.function != nil && e.function.memory {
 		memory := callExpr(selector("zigoMemory", "Pointer"))
@@ -650,10 +667,23 @@ func (s *source) wrapper(e export, trim, comment string, errs []libraryError) *a
 				return callExpr(&ast.SelectorExpr{X: identAt(pos, "zigoLib"), Sel: ident("CallIO")},
 					append([]ast.Expr{ident(contextParam), selector(implDir, offsetName(e))}, args...)...)
 			}
-			return callExpr(&ast.SelectorExpr{X: identAt(pos, "zigoLib"), Sel: ident(fmt.Sprintf("%s%d", method, len(args)))},
+			name := fmt.Sprintf("%s%d", method, len(args))
+			if blockOnStack {
+				name = method + "Block"
+			} else if outAt >= 0 {
+				name = method + "Args"
+			}
+			return callExpr(&ast.SelectorExpr{X: identAt(pos, "zigoLib"), Sel: ident(name)},
 				append([]ast.Expr{selector(implDir, offsetName(e))}, args...)...)
 		}
 		var list []ast.Stmt
+		args := args
+		if outAt >= 0 {
+			start := s.nl()
+			list = append(list, &ast.AssignStmt{Lhs: []ast.Expr{identAt(start, "zigoCall")}, Tok: token.DEFINE,
+				Rhs: []ast.Expr{s.structLit(start, callFields(args, outAt))}})
+			args = []ast.Expr{unsafePointer(&ast.UnaryExpr{Op: token.AND, X: ident("zigoCall")})}
+		}
 		switch {
 		case e.adapter() == blockAdapter:
 			return s.blockWrapper(e, values, results, after, invoke)
@@ -744,6 +774,23 @@ func (s *source) wrapper(e export, trim, comment string, errs []libraryError) *a
 	body.Rbrace = s.nl()
 	fn.Body = body
 	return fn
+}
+
+// callFields are the fields of a call's arguments, which have the size of the
+// runtime's callArgs. The one at outAt is a pointer, and others are numbers.
+func callFields(args []ast.Expr, outAt int) []structField {
+	var fields []structField
+	for i, arg := range args {
+		goType := "uintptr"
+		if i == outAt {
+			goType = "unsafe.Pointer"
+		}
+		fields = append(fields, structField{fmt.Sprintf("a%d", i), goType, arg})
+	}
+	if n := maxRegisters - len(args); n > 0 {
+		fields = append(fields, structField{"_", fmt.Sprintf("[%d]uintptr", n), nil})
+	}
+	return fields
 }
 
 // wrapComment splits text into comment lines of at most 72 characters,

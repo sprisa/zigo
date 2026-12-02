@@ -44,6 +44,9 @@ const (
 	Fn_manyFloat            = 0
 	Fn_manyLevel            = 0
 	Fn_manyOptional         = 0
+	Fn_manyPieces           = 0
+	Fn_manySums             = 0
+	Fn_mixed                = 0
 	Fn_names                = 0
 	Fn_next                 = 0
 	Fn_numbers              = 0
@@ -52,10 +55,13 @@ const (
 	Fn_optionalNumbers      = 0
 	Fn_optionalText         = 0
 	Fn_panicAfterAllocating = 0
+	Fn_pieces               = 0
 	Fn_pointInside          = 0
 	Fn_repeat               = 0
 	Fn_rightOf              = 0
+	Fn_slowSums             = 0
 	Fn_stressAllocator      = 0
+	Fn_sums                 = 0
 	Fn_trim                 = 0
 	Fn_zigo_free_memory     = 0
 )

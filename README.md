@@ -462,11 +462,11 @@ zigo skips functions it cannot call correctly, and lists them with the reason at
 - **On macOS arm64, a Zig `packed struct` of less than 64 bits that could be passed on the stack**, because there are many parameters. There, other structs of one integer are passed differently, and one whose field is called `bits` looks the same in Zig's debug info.
 - **A `va_list`**, which Go cannot make, or a 16, 80 or 128-bit float.
 
-Calls with floats, with structs, or that need more than 6 registers go through an adapter. This is a small function zigo generates and compiles, which takes the values in a way zigo can pass, and makes the real call. So a compiler applies each platform's rules for passing values, rather than zigo. Functions compiled by Zig have adapters in Zig, and others in C, because the two do not always agree. For example, on arm64, Zig 0.17 passes `struct { a: [2][2]f32 }` differently from what C's rules say. If a call only needs an adapter for its floats, it allocates nothing. Otherwise, it allocates one block of Go memory for its parameters and result. On an M4 Max, a call with a float took 11 ns, and one with a small struct 50 ns. [examples/byvalue](examples/byvalue) tests these with C and Zig.
+Calls with floats, with structs, or that need more than 6 registers go through an adapter. This is a small function zigo generates and compiles, which takes the values in a way zigo can pass, and makes the real call. So a compiler applies each platform's rules for passing values, rather than zigo. Functions compiled by Zig have adapters in Zig, and others in C, because the two do not always agree. For example, on arm64, Zig 0.17 passes `struct { a: [2][2]f32 }` differently from what C's rules say. If a call only needs an adapter for its floats, they are in registers. Otherwise, its parameters and result are in a block on the goroutine's stack, so it allocates nothing. If a struct in it has pointers, or the function has a `std.Io`, the block is on the heap. On an M4 Max, a fast call with a float took 8 ns, and one with a small struct 10 ns. [examples/byvalue](examples/byvalue) tests these with C and Zig.
 
 zigo reads signatures from a Debug build of the library, because debug info from optimized code can leave out parameters. The images themselves are built with `-O`.
 
-Zig must not keep a pointer to Go memory after the call returns. zigo keeps arguments alive and in place for the duration of the call, and moves any buffer that would live on a goroutine stack to the heap, because goroutine stacks can move.
+Zig must not keep a pointer to Go memory after the call returns. zigo keeps arguments alive and in place for the duration of the call, and moves any buffer that would live on a goroutine stack to the heap, because goroutine stacks can move. They cannot during a call without a `std.Io`, but a result can point into what the call was given, which must not move until Go has copied the result. What only zigo uses, such as the memory for a result, stays on the stack.
 
 ## Streams and bulk input
 
@@ -681,6 +681,12 @@ Writing a line of terminal output to libghostty-vt, built the same way (ReleaseS
 | --- | --- |
 | go-libghostty, through cgo | 374–421 ns |
 | examples/ghostty, through zigo | 362 ns, using the fast path |
+
+### Making calls faster
+
+- **Do more in each call.** Even a fast call takes several nanoseconds, so for small pieces of work, it can take longer than the work. [Streams and bulk input](#streams-and-bulk-input) do this for rows.
+- **Return results directly.** A result without strings, slices or pointers needs no allocation, whether or not the function can also return an error. Returning a struct from a fast call takes about 9 ns, and it stays as fast on each goroutine when several call it at once. Strings and slices are copied to Go's memory, which allocates. Calls with a `std.Io` need one more allocation for a result.
+- **Split long work into short fast calls, if it can be.** During a regular call that takes more than about 20 µs, Go can give the goroutine's processor to another, and getting one back takes a few microseconds. [examples/xxh64](examples/xxh64) hashes 32 KiB in each fast call, which was faster than one regular call for 1 MiB, and does not hold up the garbage collector.
 
 ### SIMD
 

@@ -268,14 +268,31 @@ func sumDeep(depth int, a, b *[3000]byte) int64 {
 	return c
 }
 
-// Floats in registers need no allocations. Blocks need one.
+// Blocks need no allocations, unless structs in them have pointers.
 func TestAllocations(t *testing.T) {
 	requireZig(t)
 	if n := testing.AllocsPerRun(100, func() { CMix(1, 2, 3, 4, true, 5) }); n != 0 {
 		t.Errorf("a call with floats allocates %v times", n)
 	}
-	if n := testing.AllocsPerRun(100, func() { CEchoD4(-7, D4{}, 1.5) }); n != 1 {
-		t.Errorf("a call with a struct allocates %v times, want 1", n)
+	if n := testing.AllocsPerRun(100, func() { CEchoD4(-7, D4{}, 1.5) }); n != 0 {
+		t.Errorf("a call with a struct allocates %v times", n)
+	}
+}
+
+// What Go code passes must be on the heap, even if the block is not, or if it
+// is a struct in the block that has the pointer: C code can keep that.
+func TestPassedMemory(t *testing.T) {
+	requireZig(t)
+	for name, f := range map[string]func(){
+		"pointers in structs": func() {
+			var buf [16]byte
+			CSum(Data{unsafe.Pointer(&buf), 16}, Data{unsafe.Pointer(&buf), 16})
+		},
+	} {
+		// The block is too, as there are pointers in it that Zig could keep.
+		if n := testing.AllocsPerRun(100, f); n < 2 {
+			t.Errorf("a call with %s allocates %v times, want the memory and the block to be on the heap", name, n)
+		}
 	}
 }
 
