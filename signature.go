@@ -32,6 +32,9 @@ type export struct {
 	// if they are not known.
 	parameterNames []string
 	internal       bool // Whether only zigo's own code calls it.
+	// avoid are names its Go function's parameters must not have: those of
+	// the library's private functions and types.
+	avoid map[string]bool
 
 	unsupported string // Why zigo cannot call it, if it cannot.
 	// fastOn has whether each platform calls it without the scheduler
@@ -101,6 +104,9 @@ func (e export) fastOnSome() bool {
 
 // goName is e's name in Go. trim is removed from the front first.
 func (e export) goName(trim string) string {
+	if e.function != nil {
+		return declName(e.function.name, trim)
+	}
 	return exportedName(e.zigName(), trim)
 }
 
