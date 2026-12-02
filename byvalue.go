@@ -876,15 +876,29 @@ func (t *cType) key() string {
 // be unique. Zig's names for types without one can change between builds, so
 // those get the name of the first function that uses them, and the
 // parameter's.
-func nameTypes(exports []export, chosen map[string]string, trim string) []*cType {
+//
+// A type is private if its name in the library's file is, and it is an error
+// if that name is taken.
+func nameTypes(exports []export, chosen map[string]string, trim string) ([]*cType, error) {
 	taken := takenNames(exports, trim)
 	// Others must not take these names.
 	reserved := map[string]string{} // By the type's Zig name.
+	owners := map[string]string{}   // The Zig names of the types with them.
 	for _, name := range slices.Sorted(maps.Keys(chosen)) {
-		goName := exportedName(chosen[name], trim)
+		goName := declName(chosen[name], trim)
 		if token.IsIdentifier(chosen[name]) && token.IsIdentifier(goName) && token.IsExported(goName) && !taken[goName] {
 			taken[goName], reserved[name] = true, goName
+		} else if isPrivate(chosen[name]) {
+			if !token.IsIdentifier(goName) || owners[goName] != "" || taken[goName] {
+				what := "a function's"
+				if owners[goName] != "" {
+					what = owners[goName] + "'s"
+				}
+				return nil, fmt.Errorf("the type %s would be called %s in Go, which is %s name. Rename one of them", chosen[name], goName, what)
+			}
+			taken[goName], reserved[name] = true, goName
 		}
+		owners[goName] = chosen[name]
 	}
 	var all []*cType
 	names := map[string]string{} // By the type's key.
@@ -928,7 +942,23 @@ func nameTypes(exports []export, chosen map[string]string, trim string) []*cType
 			}
 		}
 	}
-	for i := range exports {
+	// Private functions' last, so that a type that public ones use too is
+	// named after one of those, and is public.
+	private := func(i int) int {
+		if f := exports[i].function; f != nil && isPrivate(f.name) {
+			return 1
+		}
+		return 0
+	}
+	order := slices.Collect(func(yield func(int) bool) {
+		for i := range exports {
+			if !yield(i) {
+				return
+			}
+		}
+	})
+	slices.SortStableFunc(order, func(a, b int) int { return cmp.Compare(private(a), private(b)) })
+	for _, i := range order {
 		e := &exports[i]
 		function := e.goName(trim)
 		if e.rows != nil {
@@ -981,7 +1011,7 @@ func nameTypes(exports []export, chosen map[string]string, trim string) []*cType
 			t.values[i].goName = name
 		}
 	}
-	return all
+	return all, nil
 }
 
 // typeNames returns Go names for a type with a Zig or C name, best first.
