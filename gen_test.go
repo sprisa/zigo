@@ -14,7 +14,7 @@ import (
 
 func TestPlatformSourceLayout(t *testing.T) {
 	img := &image{memSize: 4096, auxvOffset: -1, segments: []segment{{start: 0, end: 4096, size: 16}}}
-	src, err := platformSource("0.17.1", runtimePath("example.com/lib"), "lib.zig", linuxARM64, img, []export{{name: "f", addr: 64}}, nil,
+	src, err := platformSource("0.17.1", runtimePath("example.com/lib"), "lib.zig", linuxARM64, img, img.segments, []export{{name: "f", addr: 64}}, nil,
 		tableOffsets{relocs: 16, imports: 18, symbols: 20})
 	if err != nil {
 		t.Fatal(err)

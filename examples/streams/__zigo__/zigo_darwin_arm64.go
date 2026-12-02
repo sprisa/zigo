@@ -16,16 +16,17 @@ var data string
 // Image is the Zig library for this platform.
 var Image = &zig.Image{
 	Data:         data,
-	RelocsAt:     48850,
-	ImportsAt:    49097,
-	SymbolsAt:    49187,
+	RelocsAt:     42874,
+	ImportsAt:    43121,
+	SymbolsAt:    43211,
 	MemSize:      103560,
 	AuxvOffset:   -1,
 	ThreadLocals: &zig.ThreadLocals{Start: 70528, FileSize: 0, MemSize: 4, Align: 4, Vars: 70504, VarsCount: 1},
 	Segments: []zig.Segment{
-		{Start: 0, End: 46400, Data: 0, Size: 43850, Writable: false, Executable: true},
-		{Start: 49152, End: 49160, Data: 43850, Size: 8, Writable: false, Executable: false},
-		{Start: 65536, End: 103560, Data: 43858, Size: 4992, Writable: true, Executable: false},
+		{Start: 0, End: 5928, Data: 0, Size: 0, Writable: false, Executable: true},
+		{Start: 5928, End: 46400, Data: 0, Size: 37921, Writable: false, Executable: true},
+		{Start: 49152, End: 49160, Data: 37921, Size: 0, Writable: false, Executable: false},
+		{Start: 65536, End: 103560, Data: 37921, Size: 4953, Writable: true, Executable: false},
 	},
 }
 
