@@ -107,6 +107,32 @@ The Go function's parameters have the same names. [Types](#types) lists the rest
 
 `export fn`s become Go functions as well, with C's types. Use them for code that is already written that way. Functions in files that the library's file imports only become Go functions if they are exported, or that file makes them `pub`.
 
+### Private functions and types
+
+A `pub` function or type in the library's file whose name starts with one underscore is private in Go: its name starts with a lower-case letter, so only the package's own Go code can use it. That code can wrap it, to add a `context.Context`, a callback or a simpler API, and keep it out of the package's API:
+
+```zig
+// go.zig
+pub const list = core.list; // func List
+pub const _removerDelete = core.Remover.delete; // func removerDelete
+pub const _CreateOptions = core.CreateOptions; // type createOptions
+```
+
+```go
+// delete.go, the package's own code
+func Delete(ctx context.Context, dir, id string) error {
+	// ... removerDelete(...) ...
+}
+```
+
+- **Only names change.** The image and how calls are made stay the same, and so do the docs, which start with the lower-case name.
+- **A type is public unless its name in the library's file starts with an underscore**, whatever uses it. A type without a name of its own, such as a struct inside another, is named after the first function or type that uses it, and is private if that is. zigo looks at public functions first, so a type that one of them uses is public.
+- **zigo checks names when it generates the code**, so that the package compiles. It is an error if a private name would be a Go keyword, such as `_type`, would hide one of Go's own names, such as `_len`, or would be `init`; if it starts with `zigo`; if two names would be the same; if a public function, or a field of a public type, uses a private type; or if a private type would have the name of a variable in the generated code, such as `_V`. It is also an error if the package's own Go files declare a name that `zigo.go` does, or import a package with one, for public names too.
+- **Private functions that nothing calls are not a problem.** Go's compiler and `go vet` do not report them, and `staticcheck` leaves generated files out of that check.
+- **[`-fast`](#fast-calls) patterns match Zig's names**, so they include the underscore: `-fast _remover*`.
+
+[examples/words](examples/words) tests this.
+
 ### Docs
 
 Zig's `///` comments become Go's. zigo finds them in the library's files and in its [modules](#zig-modules), but not in Zig's standard library, or in projects built from a directory.
@@ -138,7 +164,7 @@ func Clone(src, dst string) error
       CrossDevice,
   };
   ```
-- **Types, fields and enum values:** these have the comments from where they are declared. As for functions, one on `pub const Snapshot = core.Snapshot` in the library's file comes first. For a file that is a struct, it is the comment at the start of the file. This is only for types that `pub fn`s use. A type also gets its name from the first such line, so the library can choose it: `pub const CreateOptions = create.Options` makes it `CreateOptions`. Otherwise, it has its own name, with more in front of it if another type has that.
+- **Types, fields and enum values:** these have the comments from where they are declared. As for functions, one on `pub const Snapshot = core.Snapshot` in the library's file comes first. For a file that is a struct, it is the comment at the start of the file. This is only for types that `pub fn`s use. A type also gets its name from the first such line, so the library can choose it: `pub const CreateOptions = create.Options` makes it `CreateOptions`, and `pub const _CreateOptions = create.Options` makes it [private](#private-functions-and-types), `createOptions`. Otherwise, it has its own name, with more in front of it if another type has that.
 - **The first word:** Go's comments start with a name. "Clones src" becomes "Clone clones src" only if the first word is also the first in the function's name, or is "Returns". Anything else stays as it is, because changing it could read badly. "Lists are sorted" does too.
 - **Markdown:** lists, headings and code blocks become Go's. Go cannot put a list in another, so items in inner lists go in the outer one. Other Markdown, such as `` `code` ``, stays as it is.
 - **No comment can change how the package builds.** A line such as `go:embed` is only text.
@@ -730,6 +756,7 @@ Memory use is close to cgo's. Zig's stacks are not part of Go's heap, so they do
 | [modules](examples/modules) | A library that imports modules from its `build.zig`, and a panic in one |
 | [portable](examples/portable) | Larger stacks, and libraries with different runtimes in one program |
 | [byvalue](examples/byvalue) | Floats, structs and unions by value, and many parameters, in C and Zig |
+| [words](examples/words) | Private functions and types, which the package's own Go code wraps |
 | [xxh64](examples/xxh64) | XXH64 in Zig, with the API of [cespare/xxhash](https://github.com/cespare/xxhash), which uses Go assembly, and which its [bench](examples/xxh64/bench) module compares it with. On an Apple M4 Max, `Sum64` takes about the same time for 16 KiB or more, and up to 5% longer for 4 KiB. Each call costs more, so smaller data takes longer: 44 ns instead of 38 ns for 1 KiB, and 8.6 ns instead of 2.0 ns for 4 bytes. Small `Digest` hashes make several calls, so they take up to about four times as long. While another goroutine hashes 256 MiB, a garbage collection takes 0.15 ms instead of 47 ms on macOS, and 2–3 ms instead of 49–57 ms on Linux in Docker, as hashing is split into short calls. |
 | [io](examples/io) | Functions that take a `std.Io`: a queue, locks, clocks, cancelation, and what zigo does not support |
 | [tasks](examples/tasks) | Zig tasks: cancelation, cleaning up, panics, allocators, and tasks that are forgotten |

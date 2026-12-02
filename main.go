@@ -9,12 +9,14 @@
 //
 // Given a .zig file, zigo compiles it with its own root module, which turns
 // Zig panics into Go panics. The file's pub functions become Go functions, as
-// do the library's exported ones. Zig's slices and errors become Go's. If the current directory has a build.zig and
-// contains the file, the library can import the modules build.zig gives it.
-// Given a directory with a build.zig, zigo runs
-// zig build with -Dtarget, -Dcpu and -Doptimize for each platform, and links
-// the static library it installs. Build mode suits existing Zig projects; the
-// library keeps its own panic handler, so a Zig panic crashes the program.
+// do the library's exported ones. Those of its pub functions and types whose
+// names start with an underscore are private in Go. Zig's slices and errors
+// become Go's. If the current directory has a build.zig and contains the
+// file, the library can import the modules build.zig gives it. Given a
+// directory with a build.zig, zigo runs zig build with -Dtarget, -Dcpu and
+// -Doptimize for each platform, and links the static library it installs.
+// Build mode suits existing Zig projects; the library keeps its own panic
+// handler, so a Zig panic crashes the program.
 //
 // With -add, zigo adds a Zig file to such a library, which can use zigo's
 // module and the library's C functions.
@@ -220,9 +222,15 @@ func generate(input, out, pkg string, o options, keep bool) error {
 	for file, data := range runtime {
 		impl[path.Join(runtimeDir, file)] = data
 	}
+	if err := checkPrivate(exports, lib.types, lib.docs.names, pkg, o.trim); err != nil {
+		return err
+	}
 	wrappers, err := wrapperSource(env.version, pkg, importPath, name, exports, lib.types, skips, lib.docs, o.trim)
 	if err != nil {
 		return fmt.Errorf("formatting generated code: %w", err)
+	}
+	if err := checkGoNames(wrappers, out, pkg, declOrigins(exports, lib.types, lib.docs.names, o.trim)); err != nil {
+		return err
 	}
 	if err := writeOutput(out, wrappers, impl); err != nil {
 		return err
@@ -622,7 +630,14 @@ func buildLibrary(input string, o options, keep bool) (*library, error) {
 		}
 		docs.setParameterNames(exports)
 	}
-	types := nameTypes(exports, docs.names, o.trim)
+	types, err := nameTypes(exports, docs.names, o.trim)
+	if err != nil {
+		return nil, err
+	}
+	avoid := privateNames(exports, types, o.trim)
+	for i := range exports {
+		exports[i].avoid = avoid
+	}
 	for _, t := range o.platforms {
 		img := images[t.String()]
 		// Each platform's functions, with the Debug build's signatures.
