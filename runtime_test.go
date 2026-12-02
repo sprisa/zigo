@@ -120,7 +120,7 @@ func TestGeneratedCodeIsSelfContained(t *testing.T) {
 	}
 	for _, dir := range append(dirs, filepath.Join("sqlite", "lib")) {
 		for _, goos := range []string{"linux", "darwin"} {
-			cmd := exec.Command("go", "list", "-deps", "-f", "{{if not .Standard}}{{.ImportPath}}{{end}}", ".")
+			cmd := exec.Command("go", "list", "-deps", "-f", "{{if not .Standard}}{{.ImportPath}}{{end}}", "./...")
 			cmd.Dir = dir
 			cmd.Env = append(os.Environ(), "GOOS="+goos, "GOARCH=arm64", "CGO_ENABLED=0", "GOWORK=off")
 			out, err := cmd.Output()

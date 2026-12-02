@@ -21,10 +21,11 @@ func TestFastModeGroundTruth(t *testing.T) {
 		t.Skip("builds Zig")
 	}
 	dir := filepath.Join("examples", "fastmode")
-	c, err := parseArgs(generateArgs(t, dir))
+	cmd, err := parseArgs(generateArgs(t, dir))
 	if err != nil {
 		t.Fatal(err)
 	}
+	c := cmd.jobs[0]
 	lib, err := buildLibrary(filepath.Join(dir, c.input), c.options, false)
 	if err != nil {
 		t.Fatal(err)
