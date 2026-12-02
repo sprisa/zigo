@@ -25,7 +25,7 @@ const rtldDefault = ^uintptr(1) // -2
 func (l *Library) systemCall(fn, a0, a1 uintptr) uintptr {
 	s := l.stacks.get()
 	defer l.stacks.put(s)
-	r, _ := callInSyscall(fn, a0, a1, 0, 0, 0, 0, s.top)
+	r, _ := callInSyscall(fn, &callArgs{a0, a1}, s.top)
 	return r
 }
 

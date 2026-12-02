@@ -16,31 +16,36 @@ var data string
 // Image is the Zig library for this platform.
 var Image = &zig.Image{
 	Data:         data,
-	RelocsAt:     8747,
-	ImportsAt:    8754,
-	SymbolsAt:    8755,
-	MemSize:      49928,
+	RelocsAt:     15839,
+	ImportsAt:    15953,
+	SymbolsAt:    15954,
+	MemSize:      56968,
 	AuxvOffset:   -1,
-	ThreadLocals: &zig.ThreadLocals{Start: 16704, FileSize: 8, MemSize: 28, Align: 8},
+	ThreadLocals: &zig.ThreadLocals{Start: 22048, FileSize: 16, MemSize: 36, Align: 8},
 	Segments: []zig.Segment{
-		{Start: 0, End: 2420, Data: 0, Size: 2420, Writable: false, Executable: false},
-		{Start: 6528, End: 12607, Data: 2420, Size: 6079, Writable: false, Executable: true},
-		{Start: 16704, End: 49928, Data: 8499, Size: 248, Writable: true, Executable: false},
+		{Start: 0, End: 7056, Data: 0, Size: 7056, Writable: false, Executable: false},
+		{Start: 11152, End: 17951, Data: 7056, Size: 6799, Writable: false, Executable: true},
+		{Start: 22048, End: 56968, Data: 13855, Size: 1984, Writable: true, Executable: false},
 	},
 }
 
 // Offsets of the exported functions in the image.
 const (
-	Fn_allocate               = 9456
-	Fn_bump                   = 11840
-	Fn_panic_with_threadlocal = 9072
-	Fn_read_and_change        = 11792
-	Fn_thread_id              = 9376
+	Fn_allocate               = 14832
+	Fn_bump                   = 17184
+	Fn_manyPair               = 11152
+	Fn_pair                   = 11216
+	Fn_panic_with_threadlocal = 14448
+	Fn_read_and_change        = 15072
+	Fn_slowPair               = 11280
+	Fn_thread_id              = 14752
 )
 
 // Whether this platform uses the fast path, for functions that only some do.
 const (
 	Fast_bump                   = true
+	Fast_manyPair               = true
+	Fast_pair                   = true
 	Fast_panic_with_threadlocal = true
 	Fast_read_and_change        = true
 )

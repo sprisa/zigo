@@ -1066,18 +1066,23 @@ func (s *source) typeDecls(t *cType, docs libraryDocs) []ast.Decl {
 // parameters, through its adapter. invoke makes the call. For a pub function,
 // results are what to return, and after are more statements before it.
 //
-// The block's fields match those blockAdapter gives it. It escapes, through
-// zig.Ptr, so it is on the heap, and so is everything its pointers refer to:
-// nothing moves during the call. While it is alive, so are they.
+// The block's fields match those blockAdapter gives it. It is on the
+// goroutine's stack, if it can be: see callArgs in the runtime. What its
+// pointers refer to is on the heap, through zig.Heap. Otherwise, the block
+// escapes, through zig.Ptr, and so does all of that. While it is alive, so
+// are they.
 func (s *source) blockWrapper(e export, params []ast.Expr, results func(ast.Expr) []ast.Expr, after func() []ast.Stmt, invoke func(pos token.Pos, args ...ast.Expr) *ast.CallExpr) []ast.Stmt {
-	start := s.nl()
-	typ := &ast.StructType{Struct: start, Fields: &ast.FieldList{Opening: start}}
-	var values []*ast.KeyValueExpr
-	field := func(name, goType string, value ast.Expr) {
-		typ.Fields.List = append(typ.Fields.List, &ast.Field{Names: []*ast.Ident{identAt(s.nl(), name)}, Type: typeExpr(goType)})
-		if value != nil {
-			values = append(values, &ast.KeyValueExpr{Key: ident(name), Value: value})
+	onStack := e.blockOnStack()
+	heap := func(x ast.Expr) ast.Expr {
+		if onStack {
+			return callExpr(selector("zig", "Heap"), x)
 		}
+		return x
+	}
+	start := s.nl()
+	var fields []structField
+	field := func(name, goType string, value ast.Expr) {
+		fields = append(fields, structField{name, goType, value})
 	}
 	for i, p := range e.params {
 		name, param := fmt.Sprintf("a%d", i), params[i]
@@ -1087,8 +1092,18 @@ func (s *source) blockWrapper(e export, params []ast.Expr, results func(ast.Expr
 			if p.typ.kind == kindSlice {
 				data = "SliceData"
 			}
-			field(name, "unsafe.Pointer", callExpr(selector("unsafe", "Pointer"), callExpr(selector("unsafe", data), param)))
+			field(name, "unsafe.Pointer", heap(callExpr(selector("unsafe", "Pointer"), callExpr(selector("unsafe", data), param))))
 			field(name+"Len", "uintptr", callExpr(ident("uintptr"), callExpr(ident("len"), param)))
+		case kindPointer:
+			// Others are zigo's own, and are already where they need to be.
+			if _, ok := param.(*ast.Ident); ok && onStack {
+				if p.typ.name == "unsafe.Pointer" {
+					param = heap(param)
+				} else {
+					param = callExpr(&ast.ParenExpr{X: typeExpr(p.typ.name)}, heap(callExpr(selector("unsafe", "Pointer"), param)))
+				}
+			}
+			field(name, p.typ.name, param)
 		default:
 			field(name, p.typ.name, param)
 		}
@@ -1096,24 +1111,24 @@ func (s *source) blockWrapper(e export, params []ast.Expr, results func(ast.Expr
 	if e.result != nil {
 		field("r", resultType(*e.result), nil)
 	}
-	typ.Fields.Closing = s.nl()
-	lit := &ast.CompositeLit{Type: typ, Lbrace: typ.Fields.Closing}
-	for _, v := range values {
-		v.Key.(*ast.Ident).NamePos = s.nl()
-		lit.Elts = append(lit.Elts, v)
+	var block ast.Expr = s.structLit(start, fields)
+	var address ast.Expr = ident("zigoArgs")
+	if onStack {
+		address = &ast.UnaryExpr{Op: token.AND, X: address}
+	} else {
+		block = &ast.UnaryExpr{Op: token.AND, X: block}
 	}
-	if len(values) > 0 {
-		lit.Rbrace = s.nl()
+	argument := callExpr(selector("unsafe", "Pointer"), address)
+	if !onStack {
+		argument = callExpr(selector("zig", "Ptr"), argument)
 	}
 	stmts := []ast.Stmt{
-		&ast.AssignStmt{Lhs: []ast.Expr{identAt(start, "zigoArgs")}, Tok: token.DEFINE, Rhs: []ast.Expr{
-			&ast.UnaryExpr{Op: token.AND, X: lit},
-		}},
-		&ast.ExprStmt{X: invoke(s.nl(), callExpr(selector("zig", "Ptr"), callExpr(selector("unsafe", "Pointer"), ident("zigoArgs"))))},
+		&ast.AssignStmt{Lhs: []ast.Expr{identAt(start, "zigoArgs")}, Tok: token.DEFINE, Rhs: []ast.Expr{block}},
+		&ast.ExprStmt{X: invoke(s.nl(), argument)},
 	}
 	stmts = append(stmts, after()...)
 	pos := s.nl()
-	stmts = append(stmts, &ast.ExprStmt{X: callExpr(&ast.SelectorExpr{X: identAt(pos, "runtime"), Sel: ident("KeepAlive")}, ident("zigoArgs"))})
+	stmts = append(stmts, &ast.ExprStmt{X: callExpr(&ast.SelectorExpr{X: identAt(pos, "runtime"), Sel: ident("KeepAlive")}, address)})
 	switch {
 	case e.function != nil && e.function.result.mode == modeEnum:
 		stmts = append(stmts, &ast.ReturnStmt{Return: s.nl(), Results: []ast.Expr{callExpr(typeExpr(e.resultTypes()[0]), selector("zigoArgs", "r"))}})
@@ -1124,4 +1139,40 @@ func (s *source) blockWrapper(e export, params []ast.Expr, results func(ast.Expr
 		stmts = append(stmts, &ast.ReturnStmt{Return: s.nl(), Results: []ast.Expr{selector("zigoArgs", "r")}})
 	}
 	return stmts
+}
+
+// blockOnStack reports whether e's block can be on the goroutine's stack.
+// Calls that have a std.Io can return to Go, which can then move the stack.
+// With pointers in structs, what those refer to would not be on the heap.
+func (e export) blockOnStack() bool {
+	hasPointer := func(t goType) bool { return t.kind == kindStruct && t.ctype.hasPointer() }
+	return e.adapter() == blockAdapter && !e.usesIO() && (e.result == nil || !hasPointer(*e.result)) &&
+		!slices.ContainsFunc(e.params, func(p param) bool { return hasPointer(p.typ) })
+}
+
+// structField is a field of a struct in generated code. Without a value, it
+// is 0.
+type structField struct {
+	name, goType string
+	value        ast.Expr
+}
+
+// structLit is a value of a struct type without a name. Its first line is at
+// start.
+func (s *source) structLit(start token.Pos, fields []structField) *ast.CompositeLit {
+	typ := &ast.StructType{Struct: start, Fields: &ast.FieldList{Opening: start}}
+	for _, f := range fields {
+		typ.Fields.List = append(typ.Fields.List, &ast.Field{Names: []*ast.Ident{identAt(s.nl(), f.name)}, Type: typeExpr(f.goType)})
+	}
+	typ.Fields.Closing = s.nl()
+	lit := &ast.CompositeLit{Type: typ, Lbrace: typ.Fields.Closing}
+	for _, f := range fields {
+		if f.value != nil {
+			lit.Elts = append(lit.Elts, &ast.KeyValueExpr{Key: identAt(s.nl(), f.name), Value: f.value})
+		}
+	}
+	if len(lit.Elts) > 0 {
+		lit.Rbrace = s.nl()
+	}
+	return lit
 }

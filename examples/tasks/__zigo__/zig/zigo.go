@@ -30,6 +30,7 @@ import (
 	"fmt"
 	"runtime"
 	"sync"
+	"sync/atomic"
 )
 
 // ErrUnsupported is the panic value of a call on a platform zigo does not
@@ -89,6 +90,9 @@ type Library struct {
 	mem   []byte // The loaded image.
 	base  uintptr
 	err   error
+	// loaded is base once the library is ready for calls, and 0 until then.
+	// It is cheaper to check than the others.
+	loaded atomic.Uintptr
 
 	platform
 }

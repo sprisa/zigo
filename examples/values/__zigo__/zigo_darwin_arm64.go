@@ -16,65 +16,71 @@ var data string
 // Image is the Zig library for this platform.
 var Image = &zig.Image{
 	Data:       data,
-	RelocsAt:   42983,
-	ImportsAt:  43113,
-	SymbolsAt:  43165,
-	MemSize:    83920,
+	RelocsAt:   45388,
+	ImportsAt:  45520,
+	SymbolsAt:  45572,
+	MemSize:    83936,
 	AuxvOffset: -1,
 	Segments: []zig.Segment{
-		{Start: 0, End: 49612, Data: 0, Size: 40983, Writable: false, Executable: true},
-		{Start: 65536, End: 65544, Data: 40983, Size: 8, Writable: false, Executable: false},
-		{Start: 81920, End: 83920, Data: 40991, Size: 1992, Writable: true, Executable: false},
+		{Start: 0, End: 52996, Data: 0, Size: 43372, Writable: false, Executable: true},
+		{Start: 65536, End: 65544, Data: 43372, Size: 8, Writable: false, Executable: false},
+		{Start: 81920, End: 83936, Data: 43380, Size: 2008, Writable: true, Executable: false},
 	},
 }
 
 // Offsets of the exported functions in the image.
 const (
-	Fn_addArrays            = 23932
-	Fn_addCounter           = 23636
-	Fn_addPlain             = 23916
-	Fn_addressOf            = 23588
-	Fn_appendTo             = 16216
-	Fn_apply                = 20600
-	Fn_cancel               = 16200
-	Fn_close                = 19616
-	Fn_countNodes           = 27528
-	Fn_describe             = 19660
-	Fn_doubler              = 20860
-	Fn_echo                 = 32392
-	Fn_echoAll              = 31784
-	Fn_echoOptional         = 31628
-	Fn_echoPointer          = 28116
-	Fn_failToAllocate       = 18228
-	Fn_fields               = 25384
-	Fn_fillBuffer           = 21656
-	Fn_find                 = 32480
-	Fn_growBlock            = 18604
-	Fn_increment            = 19788
-	Fn_inlineText           = 23284
-	Fn_inlineTexts          = 22516
-	Fn_isNull               = 24020
-	Fn_lastBufferText       = 20884
-	Fn_leftOf               = 26928
-	Fn_list                 = 10604
-	Fn_makeTree             = 27704
-	Fn_manyBool             = 6056
-	Fn_manyCheck            = 6004
-	Fn_manyFloat            = 5948
-	Fn_manyLevel            = 5892
-	Fn_manyOptional         = 5824
+	Fn_addArrays            = 25632
+	Fn_addCounter           = 25336
+	Fn_addPlain             = 25616
+	Fn_addressOf            = 25288
+	Fn_appendTo             = 18160
+	Fn_apply                = 22544
+	Fn_cancel               = 18144
+	Fn_close                = 21560
+	Fn_countNodes           = 29792
+	Fn_describe             = 21604
+	Fn_doubler              = 22804
+	Fn_echo                 = 34656
+	Fn_echoAll              = 34048
+	Fn_echoOptional         = 33892
+	Fn_echoPointer          = 30380
+	Fn_failToAllocate       = 20172
+	Fn_fields               = 27644
+	Fn_fillBuffer           = 23600
+	Fn_find                 = 34744
+	Fn_growBlock            = 20548
+	Fn_increment            = 21732
+	Fn_inlineText           = 24984
+	Fn_inlineTexts          = 24460
+	Fn_isNull               = 25720
+	Fn_lastBufferText       = 22828
+	Fn_leftOf               = 29192
+	Fn_list                 = 11088
+	Fn_makeTree             = 29968
+	Fn_manyBool             = 6152
+	Fn_manyCheck            = 6100
+	Fn_manyFloat            = 6044
+	Fn_manyLevel            = 5988
+	Fn_manyOptional         = 5920
+	Fn_manyPieces           = 5864
+	Fn_manySums             = 5824
+	Fn_mixed                = 17272
 	Fn_names                = 5768
-	Fn_next                 = 33652
-	Fn_numbers              = 24768
-	Fn_open                 = 19840
-	Fn_optionalBufferText   = 21376
-	Fn_optionalNumbers      = 24552
-	Fn_optionalText         = 24420
-	Fn_panicAfterAllocating = 18156
-	Fn_pointInside          = 21996
-	Fn_repeat               = 25232
-	Fn_rightOf              = 25768
-	Fn_stressAllocator      = 19500
-	Fn_trim                 = 25696
-	Fn_zigo_free_memory     = 11556
+	Fn_next                 = 35916
+	Fn_numbers              = 26468
+	Fn_open                 = 21784
+	Fn_optionalBufferText   = 23320
+	Fn_optionalNumbers      = 26252
+	Fn_optionalText         = 26120
+	Fn_panicAfterAllocating = 20100
+	Fn_pieces               = 18012
+	Fn_pointInside          = 23940
+	Fn_repeat               = 26932
+	Fn_rightOf              = 28032
+	Fn_slowSums             = 16776
+	Fn_stressAllocator      = 21444
+	Fn_sums                 = 17200
+	Fn_trim                 = 27960
+	Fn_zigo_free_memory     = 12040
 )

@@ -34,6 +34,6 @@ func ccallThreadLocalsArch(fn, a0, a1, a2, a3, a4, a5, stack, tp uintptr) (r, pa
 // threadlocal variables take the regular path.
 func fastThreadLocals() bool { return false }
 
-func ccallThreadLocalsUnblockedArch(fn, a0, a1, a2, a3, a4, a5, stack, tp uintptr) (r, panicked uintptr) {
+func ccallThreadLocalsUnblockedArch(fn uintptr, a *callArgs, stack, tp uintptr) (r, panicked uintptr) {
 	panic("unreachable")
 }

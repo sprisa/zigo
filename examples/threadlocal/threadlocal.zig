@@ -50,3 +50,29 @@ export fn panic_with_threadlocal(code: u64) void {
     calls_this_call = code;
     std.debug.panic("threadlocal panic {d}", .{calls_this_call});
 }
+
+pub const Pair = struct { first: u64, second: u64, name: [8]u8 };
+
+threadlocal var added: u64 = 100;
+
+/// Returns a struct that depends on threadlocal state, which Go has on its
+/// stack.
+pub fn pair(n: u64) Pair {
+    added += n;
+    return .{ .first = n, .second = added, .name = @splat(@truncate(n)) };
+}
+
+/// The same, with more parameters than there are registers for.
+pub fn manyPair(a: u64, b: u64, c: u64, d: u64, e: u64, f: u64, g: u64) Pair {
+    return pair(a + b + c + d + e + f + g);
+}
+
+/// The same as pair, in a regular call.
+pub fn slowPair(n: u64) error{Zero}!Pair {
+    if (n == 0) return error.Zero;
+    for (0..n) |_| {
+        added += 1;
+        std.mem.doNotOptimizeAway(&added);
+    }
+    return .{ .first = n, .second = added, .name = @splat(@truncate(n)) };
+}

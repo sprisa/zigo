@@ -13,14 +13,19 @@ var Image *zig.Image
 const (
 	Fn_allocate               = 0
 	Fn_bump                   = 0
+	Fn_manyPair               = 0
+	Fn_pair                   = 0
 	Fn_panic_with_threadlocal = 0
 	Fn_read_and_change        = 0
+	Fn_slowPair               = 0
 	Fn_thread_id              = 0
 )
 
 // Whether this platform uses the fast path, for functions that only some do.
 const (
 	Fast_bump                   = false
+	Fast_manyPair               = false
+	Fast_pair                   = false
 	Fast_panic_with_threadlocal = false
 	Fast_read_and_change        = false
 )
