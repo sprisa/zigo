@@ -97,39 +97,45 @@ func load(t *testing.T, data []byte, segments []segment, memSize uint64) []byte 
 // it only on purpose: images grow with every platform, and every program
 // that uses the library.
 var imageSizeBudget = map[string]int64{
-	"basic":         100 << 10,
-	"byvalue":       1547 << 10,
-	"fastmode":      51 << 10,
-	"functions":     74 << 10,
-	"ghostty":       7986 << 10,
-	"io":            194 << 10,
-	"libc":          212 << 10,
-	"modules":       21 << 10,
-	"portable":      43 << 10,
-	"shared/first":  36 << 10,
-	"shared/second": 52 << 10,
-	"streams":       198 << 10,
-	"tasks":         262 << 10,
-	"threadlocal":   55 << 10,
-	"values":        203 << 10,
-	"words":         26 << 10,
-	"xxh64":         30 << 10,
-	"sqlite/lib":    6238 << 10,
+	"examples/ghostty":       7986 << 10,
+	"examples/hello":         63 << 10,
+	"examples/io":            109 << 10,
+	"examples/modules":       21 << 10,
+	"examples/shared/first":  36 << 10,
+	"examples/shared/second": 52 << 10,
+	"examples/streams":       59 << 10,
+	"examples/values":        54 << 10,
+	"examples/words":         26 << 10,
+	"examples/xxh64":         30 << 10,
+	"tests/basic":            100 << 10,
+	"tests/byvalue":          1547 << 10,
+	"tests/fastmode":         51 << 10,
+	"tests/functions":        74 << 10,
+	"tests/io":               194 << 10,
+	"tests/libc":             212 << 10,
+	"tests/portable":         43 << 10,
+	"tests/streams":          198 << 10,
+	"tests/tasks":            262 << 10,
+	"tests/threadlocal":      55 << 10,
+	"tests/values":           203 << 10,
+	"sqlite/lib":             6238 << 10,
 }
 
 // Committed images stay small: they leave out runs of zeros, and are within
 // their budgets.
 func TestImagesStaySmall(t *testing.T) {
 	segmentRE := regexp.MustCompile(`\{Start: \d+, End: \d+, Data: (\d+), Size: (\d+),`)
-	dirs, err := filepath.Glob(filepath.Join("examples", "*", implDir))
-	if err != nil {
-		t.Fatal(err)
+	var dirs []string
+	for _, lib := range libraryDirs(t) {
+		// A library is in its directory, or with others, in one below it.
+		for _, pattern := range []string{implDir, filepath.Join("*", implDir)} {
+			found, err := filepath.Glob(filepath.Join(lib, pattern))
+			if err != nil {
+				t.Fatal(err)
+			}
+			dirs = append(dirs, found...)
+		}
 	}
-	more, err := filepath.Glob(filepath.Join("examples", "*", "*", implDir))
-	if err != nil {
-		t.Fatal(err)
-	}
-	dirs = append(append(dirs, more...), filepath.Join("sqlite", "lib", implDir))
 	seen := map[string]bool{}
 	for _, dir := range dirs {
 		images, err := filepath.Glob(filepath.Join(dir, "*.zigo"))
@@ -139,7 +145,7 @@ func TestImagesStaySmall(t *testing.T) {
 		if len(images) == 0 {
 			continue
 		}
-		lib := filepath.ToSlash(strings.TrimPrefix(filepath.Dir(dir), "examples"+string(filepath.Separator)))
+		lib := filepath.ToSlash(filepath.Dir(dir))
 		seen[lib] = true
 		var total int64
 		for _, path := range images {
