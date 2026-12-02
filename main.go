@@ -4,8 +4,8 @@
 //
 // Usage:
 //
-//	zigo [flags] library.zig
-//	zigo [flags] project-dir
+//	zigo [flags] library.zig [flags] [library.zig [flags]]...
+//	zigo [flags] project-dir [flags] [library.zig [flags]]...
 //
 // Given a .zig file, zigo compiles it with its own root module, which turns
 // Zig panics into Go panics. The file's pub functions become Go functions, as
@@ -31,6 +31,11 @@
 //	zigo_other.go              stubs for platforms zigo does not support yet
 //	zig/                       the library's copy of zigo's runtime
 //
+// Given several libraries, zigo generates them together, and they share one
+// copy of the runtime, in __zigo__/zig in the deepest directory that has all
+// of their packages. Flags before the first library are for all of them, and
+// flags after one are for it. Each one's package is in its own directory.
+//
 // Functions whose signatures zigo does not support are skipped, and listed in
 // zigo.go.
 //
@@ -43,14 +48,18 @@
 package main
 
 import (
+	"bytes"
 	"errors"
 	"flag"
 	"fmt"
+	"go/parser"
+	"go/token"
 	"os"
 	"path"
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -70,7 +79,7 @@ func main() {
 		os.Exit(2)
 	}
 	start := time.Now()
-	err = generate(c.input, c.out, c.pkg, c.options, c.keep)
+	err = generateAll(c.jobs, c.keep)
 	buildStats.Seconds = time.Since(start).Seconds()
 	if err == nil && c.statsFile != "" {
 		err = buildStats.write(c.statsFile)
@@ -84,62 +93,125 @@ func main() {
 
 // command is a parsed zigo command line.
 type command struct {
-	input, out, pkg string
-	options
+	jobs      []job
 	keep      bool
 	statsFile string
 }
 
+// job is a library to generate, and the package to write it into.
+type job struct {
+	input, out, pkg string
+	options
+}
+
+// libraryFlags are a library's flags that options has in another form.
+type libraryFlags struct {
+	defines   stringsFlag
+	platforms string
+	fast      string
+}
+
+// addLibraryFlags adds the flags that each library can have its own value
+// of to fs. Their defaults are what j and f have.
+func addLibraryFlags(fs *flag.FlagSet, j *job, f *libraryFlags) {
+	fs.StringVar(&j.out, "o", j.out, "output Go package `directory` (default the current one, or with several libraries, the library's)")
+	fs.StringVar(&j.pkg, "pkg", j.pkg, "Go package `name` (default $GOPACKAGE, or with several libraries, the name its files have; else the output directory's name)")
+	fs.StringVar(&j.optimize, "O", j.optimize, "Zig optimize `mode`: ReleaseSafe, ReleaseFast, ReleaseSmall or Debug")
+	fs.StringVar(&j.exportPrefix, "export", j.exportPrefix, "only pub and exported functions whose names start with `prefix` become Go functions")
+	fs.StringVar(&j.trim, "trim", j.trim, "`prefix` to remove from Zig function names in Go names")
+	fs.StringVar(&j.libPattern, "lib", j.libPattern, "build mode: the static library zig build installs, as a `pattern` under its prefix")
+	fs.BoolVar(&j.libc, "lc", j.libc, "single-file libraries: allow libc's C headers and std.c; zigo links libc whenever the library needs it")
+	fs.Var(&f.defines, "D", "build mode: pass -D`option=value` to zig build (repeatable)")
+	fs.StringVar(&j.add, "add", j.add, "build mode: a Zig `file` to add to the library, which can use its C functions, and zigo's streams")
+	fs.StringVar(&j.mode, "mode", j.mode, "how wrappers call Zig: `auto` uses the fast path for functions zigo proves bounded, regular never does, fast always does")
+	fs.StringVar(&f.platforms, "platforms", f.platforms, "comma-separated `platforms` to build for, such as linux,darwin/arm64 (default all: linux and darwin, on amd64 and arm64)")
+	fs.StringVar(&f.fast, "fast", f.fast, "comma-separated `patterns` of Zig function names to always call on the fast path")
+	fs.StringVar(&j.importPath, "importpath", j.importPath, "the output package's import `path` (default: from go.mod)")
+}
+
+const usage = `usage: zigo [flags] library.zig [flags] [library.zig [flags]]...
+       zigo [flags] project-dir [flags] [library.zig [flags]]...
+
+Flags before the first library are for all of them, and flags after one are
+for it. Libraries that zigo generates together share one copy of its runtime.`
+
 func parseArgs(args []string) (command, error) {
 	var c command
-	var defines stringsFlag
 	var stack string
+	defaults := job{options: options{optimize: "ReleaseSafe", libPattern: "lib/*.a", mode: "auto"}}
+	var defaultFlags libraryFlags
 	fs := flag.NewFlagSet("zigo", flag.ContinueOnError)
-	fs.StringVar(&c.out, "o", ".", "output Go package `directory`")
-	fs.StringVar(&c.pkg, "pkg", "", "Go package `name` (default $GOPACKAGE, else the output directory's name)")
-	fs.StringVar(&c.optimize, "O", "ReleaseSafe", "Zig optimize `mode`: ReleaseSafe, ReleaseFast, ReleaseSmall or Debug")
-	fs.StringVar(&c.exportPrefix, "export", "", "only pub and exported functions whose names start with `prefix` become Go functions")
-	fs.StringVar(&c.trim, "trim", "", "`prefix` to remove from Zig function names in Go names")
-	fs.StringVar(&c.libPattern, "lib", "lib/*.a", "build mode: the static library zig build installs, as a `pattern` under its prefix")
-	fs.StringVar(&stack, "stack", "1M", "the `size` of the stacks the library runs on, such as 256K or 8M")
-	fs.BoolVar(&c.libc, "lc", false, "single-file libraries: allow libc's C headers and std.c; zigo links libc whenever the library needs it")
-	fs.Var(&defines, "D", "build mode: pass -D`option=value` to zig build (repeatable)")
-	fs.StringVar(&c.add, "add", "", "build mode: a Zig `file` to add to the library, which can use its C functions, and zigo's streams")
-	fs.StringVar(&c.mode, "mode", "auto", "how wrappers call Zig: `auto` uses the fast path for functions zigo proves bounded, regular never does, fast always does")
-	platforms := fs.String("platforms", "", "comma-separated `platforms` to build for, such as linux,darwin/arm64 (default all: linux and darwin, on amd64 and arm64)")
-	fast := fs.String("fast", "", "comma-separated `patterns` of Zig function names to always call on the fast path")
-	fs.StringVar(&c.importPath, "importpath", "", "the output package's import `path` (default: from go.mod)")
+	addLibraryFlags(fs, &defaults, &defaultFlags)
+	fs.StringVar(&stack, "stack", "1M", "the `size` of the stacks the libraries run on, such as 256K or 8M")
 	fs.BoolVar(&c.keep, "keep", false, "keep the intermediate Zig build files and print where")
 	fs.StringVar(&c.statsFile, "stats", "", "write the build's time and peak memory per step as JSON to `file`")
 	fs.Usage = func() {
-		fmt.Fprintln(fs.Output(), "usage: zigo [flags] library.zig\n       zigo [flags] project-dir")
+		fmt.Fprintln(fs.Output(), usage)
 		fs.PrintDefaults()
 	}
 	if err := fs.Parse(args); err != nil {
 		return c, err
 	}
-	if fs.NArg() != 1 {
-		fs.Usage()
-		return c, fmt.Errorf("want one library.zig or project directory, got %d arguments", fs.NArg())
-	}
-	c.input = fs.Arg(0)
-	c.defines = defines
-	var err error
-	if c.stackSize, err = parseStackSize(stack); err != nil {
+	stackSize, err := parseStackSize(stack)
+	if err != nil {
 		return c, fmt.Errorf("-stack: %w", err)
 	}
-	if c.platforms, err = parsePlatforms(*platforms); err != nil {
-		return c, fmt.Errorf("-platforms: %w", err)
+	if fs.NArg() == 0 {
+		fs.Usage()
+		return c, errors.New("want a library.zig or project directory")
 	}
-	for _, p := range strings.Split(*fast, ",") {
-		if p = strings.TrimSpace(p); p != "" {
-			if _, err := path.Match(p, ""); err != nil {
-				return c, fmt.Errorf("-fast: bad pattern %q", p)
+	var flags []libraryFlags
+	for rest := fs.Args(); len(rest) > 0; {
+		j, f := defaults, defaultFlags
+		f.defines = slices.Clone(f.defines)
+		j.input = rest[0]
+		lib := flag.NewFlagSet("zigo", flag.ContinueOnError)
+		lib.Usage = fs.Usage
+		addLibraryFlags(lib, &j, &f)
+		everyLibrary := func(string) error { return errors.New("this is for every library, so it goes before the first") }
+		lib.Func("stack", "", everyLibrary)
+		lib.BoolFunc("keep", "", everyLibrary)
+		lib.Func("stats", "", everyLibrary)
+		if err := lib.Parse(rest[1:]); err != nil {
+			return c, fmt.Errorf("%s: %w", j.input, err)
+		}
+		rest = lib.Args()
+		c.jobs, flags = append(c.jobs, j), append(flags, f)
+	}
+	if len(c.jobs) > 1 && (defaults.out != "" || defaults.importPath != "") {
+		return c, errors.New("with several libraries, -o and -importpath go after each one")
+	}
+	for i := range c.jobs {
+		j, f := &c.jobs[i], flags[i]
+		j.stackSize, j.defines = stackSize, f.defines
+		if j.platforms, err = parsePlatforms(f.platforms); err != nil {
+			return c, fmt.Errorf("-platforms: %w", err)
+		}
+		for _, p := range strings.Split(f.fast, ",") {
+			if p = strings.TrimSpace(p); p != "" {
+				if _, err := path.Match(p, ""); err != nil {
+					return c, fmt.Errorf("-fast: bad pattern %q", p)
+				}
+				j.fast = append(j.fast, p)
 			}
-			c.fast = append(c.fast, p)
+		}
+		if j.out == "" {
+			j.out = "."
+			if len(c.jobs) > 1 {
+				j.out = libraryDir(j.input)
+			}
 		}
 	}
 	return c, nil
+}
+
+// libraryDir returns the directory of a library's .zig file, or the project
+// directory.
+func libraryDir(input string) string {
+	if info, err := os.Stat(input); err == nil && info.IsDir() {
+		return input
+	}
+	return filepath.Dir(input)
 }
 
 var optimizeModes = []string{"ReleaseSafe", "ReleaseFast", "ReleaseSmall", "Debug"}
@@ -161,37 +233,243 @@ type library struct {
 }
 
 func generate(input, out, pkg string, o options, keep bool) error {
-	if pkg == "" {
-		pkg = os.Getenv("GOPACKAGE")
+	return generateAll([]job{{input: input, out: out, pkg: pkg, options: o}}, keep)
+}
+
+// generated is a library's generated files.
+type generated struct {
+	job
+	lib        *library
+	importPath string
+	// module is the directory of its module's go.mod, or "" if -importpath
+	// set its import path.
+	module   string
+	wrappers []byte
+	// impl has the files in its __zigo__ package, but not the runtime's.
+	impl map[string][]byte
+}
+
+// generateAll generates the libraries of jobs. They share a runtime, which
+// is in the deepest directory that has all of their packages.
+func generateAll(jobs []job, keep bool) error {
+	shared := len(jobs) > 1
+	say := func(j job, format string, args ...any) {
+		if shared {
+			format = j.input + ": " + format
+		}
+		fmt.Fprintf(os.Stderr, "zigo: "+format+"\n", args...)
 	}
-	if pkg == "" {
-		abs, err := filepath.Abs(out)
+	var all stats
+	var outs []*generated
+	dirs := map[string]string{} // The libraries, by their packages' directories.
+	for _, j := range jobs {
+		dir, err := filepath.Abs(j.out)
 		if err != nil {
 			return err
 		}
-		pkg = filepath.Base(abs)
+		if other, ok := dirs[dir]; ok {
+			return fmt.Errorf("%s and %s would both be in %s, but a package can only have one library", other, j.input, j.out)
+		}
+		dirs[dir] = j.input
+		if j.pkg == "" {
+			j.pkg = os.Getenv("GOPACKAGE")
+			if shared {
+				j.pkg = packageName(dir)
+			}
+		}
+		if j.pkg == "" {
+			j.pkg = filepath.Base(dir)
+		}
+		if !regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`).MatchString(j.pkg) {
+			return fmt.Errorf("%q is not a valid Go package name; set -pkg", j.pkg)
+		}
+		g := &generated{job: j, importPath: j.importPath}
+		if g.importPath == "" {
+			if g.importPath, err = packageImportPath(j.out); err != nil {
+				return err
+			}
+			if g.module, err = moduleRoot(j.out); err != nil {
+				return err
+			}
+		}
+		outs = append(outs, g)
 	}
-	if !regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`).MatchString(pkg) {
-		return fmt.Errorf("%q is not a valid Go package name; set -pkg", pkg)
-	}
-	lib, err := buildLibrary(input, o, keep)
+	runtimeAt, runtimePath, err := sharedRuntime(outs, dirs)
 	if err != nil {
 		return err
 	}
-	env, name, images, exports, skips := lib.zig, lib.name, lib.images, lib.exports, lib.skips
-	for _, w := range lib.warnings {
-		fmt.Fprintln(os.Stderr, "zigo: warning:", w)
+	for _, o := range outs {
+		lib, err := buildLibrary(o.input, o.options, keep)
+		for _, s := range buildStats.Steps {
+			if shared {
+				s.Name = o.input + ": " + s.Name
+			}
+			all.Steps = append(all.Steps, s)
+		}
+		all.PeakMemory = max(all.PeakMemory, buildStats.PeakMemory)
+		buildStats = all
+		if err != nil {
+			if shared {
+				err = fmt.Errorf("%s: %w", o.input, err)
+			}
+			return err
+		}
+		// They all have the same -stack.
+		if o != outs[0] && lib.layout != outs[0].lib.layout {
+			return fmt.Errorf("%s: its layout differs from %s's", o.input, outs[0].input)
+		}
+		o.lib = lib
 	}
-
-	importPath := o.importPath
-	if importPath == "" {
-		if importPath, err = packageImportPath(out); err != nil {
+	var used features
+	for _, o := range outs {
+		if err := o.generate(runtimePath); err != nil {
+			if shared {
+				err = fmt.Errorf("%s: %w", o.input, err)
+			}
+			return err
+		}
+		f := usedFeatures(o.lib.images, o.lib.exports)
+		used = features{
+			threadLocals: used.threadLocals || f.threadLocals, libc: used.libc || f.libc, rows: used.rows || f.rows,
+			errors: used.errors || f.errors, values: used.values || f.values, io: used.io || f.io,
+		}
+	}
+	runtime, err := runtimeFiles(outs[0].lib.zig.version, used, outs[0].lib.layout)
+	if err != nil {
+		return fmt.Errorf("copying the runtime: %w", err)
+	}
+	for _, o := range outs {
+		if err := writeOutput(o.out, o.wrappers, o.impl); err != nil {
 			return err
 		}
 	}
-	impl := map[string][]byte{}
-	built := builtTargets(images)
-	for _, t := range built {
+	if err := writeRuntime(runtimeAt, runtime); err != nil {
+		return err
+	}
+	for _, o := range outs {
+		o.report(func(format string, args ...any) { say(o.job, format, args...) })
+	}
+	return nil
+}
+
+// sharedRuntime returns where the libraries' runtime goes: the deepest
+// directory with all of their packages, and its import path. dirs has the
+// packages' directories.
+func sharedRuntime(outs []*generated, dirs map[string]string) (string, string, error) {
+	var common string
+	for dir := range dirs {
+		if common == "" {
+			common = dir
+		}
+		for !strings.HasPrefix(dir+string(filepath.Separator), common+string(filepath.Separator)) && common != filepath.Dir(common) {
+			common = filepath.Dir(common)
+		}
+	}
+	var base string
+	for i, o := range outs {
+		dir, err := filepath.Abs(o.out)
+		if err != nil {
+			return "", "", err
+		}
+		rel, err := filepath.Rel(common, dir)
+		if err != nil {
+			return "", "", err
+		}
+		b := o.importPath
+		if rel != "." {
+			var ok bool
+			if b, ok = strings.CutSuffix(o.importPath, "/"+filepath.ToSlash(rel)); !ok {
+				b = ""
+			}
+		}
+		if i == 0 {
+			base = b
+		} else if b != base || b == "" || o.module != outs[0].module {
+			return "", "", fmt.Errorf("%s and %s are not in the same Go module, so they cannot share a runtime. Run zigo once for each module",
+				outs[0].input, o.input)
+		}
+	}
+	at, path := filepath.Join(common, implDir, runtimeDir), base+"/"+implDir+"/"+runtimeDir
+	if user, err := otherUser(common, path, dirs); err != nil {
+		return "", "", err
+	} else if user != "" {
+		return "", "", fmt.Errorf("%s uses the runtime in %s too, so replacing it could break that library. Generate it in the same zigo command",
+			relative(user), relative(at))
+	}
+	return at, path, nil
+}
+
+// otherUser returns a zigo.go under dir, but not in dirs, that imports the
+// runtime at path, or "" if there is none. Only those can, as zigo puts a
+// runtime in a directory with all of its libraries' packages.
+func otherUser(dir, path string, dirs map[string]string) (string, error) {
+	var user string
+	quoted := []byte(strconv.Quote(path))
+	err := filepath.WalkDir(dir, func(file string, d os.DirEntry, err error) error {
+		switch {
+		case err != nil || user != "":
+			return err
+		case d.IsDir():
+			name := d.Name()
+			if file != dir && (name == implDir || name == "zig-pkg" || name == "vendor" || strings.HasPrefix(name, ".")) {
+				return filepath.SkipDir
+			}
+			if _, err := os.Stat(filepath.Join(file, "go.mod")); err == nil && file != dir {
+				// Another module.
+				return filepath.SkipDir
+			}
+		case d.Name() == "zigo.go":
+			if _, ok := dirs[filepath.Dir(file)]; ok || !isGenerated(file) {
+				return nil
+			}
+			data, err := os.ReadFile(file)
+			if err == nil && bytes.Contains(data, quoted) {
+				user = file
+			}
+			return err
+		}
+		return nil
+	})
+	return user, err
+}
+
+// relative returns path relative to the current directory, if it can.
+func relative(path string) string {
+	wd, err := os.Getwd()
+	if err != nil {
+		return path
+	}
+	if rel, err := filepath.Rel(wd, path); err == nil && !strings.HasPrefix(rel, "..") {
+		return rel
+	}
+	return path
+}
+
+// packageName returns the name of the Go package in dir, from its files, or
+// "" if it has none.
+func packageName(dir string) string {
+	files, _ := filepath.Glob(filepath.Join(dir, "*.go"))
+	var found string
+	for _, file := range files {
+		f, err := parser.ParseFile(token.NewFileSet(), file, nil, parser.PackageClauseOnly)
+		if err != nil || strings.HasSuffix(f.Name.Name, "_test") {
+			continue
+		}
+		// Rather than one that zigo generated before.
+		if !isGenerated(file) {
+			return f.Name.Name
+		}
+		found = f.Name.Name
+	}
+	return found
+}
+
+// generate generates a library's files, which use the runtime at runtime.
+func (o *generated) generate(runtime string) error {
+	lib := o.lib
+	env, name, images, exports, skips := lib.zig, lib.name, lib.images, lib.exports, lib.skips
+	o.impl = map[string][]byte{}
+	for _, t := range builtTargets(images) {
 		img := images[t.String()]
 		relocs, err := img.packRelocs()
 		if err != nil {
@@ -205,38 +483,35 @@ func generate(input, out, pkg string, o options, keep bool) error {
 		at := tableOffsets{relocs: len(img.data)}
 		at.imports = at.relocs + len(relocs)
 		at.symbols = at.imports + len(imports)
-		src, err := platformSource(env.version, importPath, name, t, img, img.exports, exports, at)
+		src, err := platformSource(env.version, runtime, name, t, img, img.exports, exports, at)
 		if err != nil {
 			return fmt.Errorf("formatting generated code: %w", err)
 		}
-		impl["zigo_"+t.file()+".go"] = src
-		impl[dataFile(t)] = slices.Concat(img.data, relocs, imports, symbols)
+		o.impl["zigo_"+t.file()+".go"] = src
+		o.impl[dataFile(t)] = slices.Concat(img.data, relocs, imports, symbols)
 	}
-	if impl["zigo_other.go"], err = otherSource(env.version, importPath, name, built, exports); err != nil {
+	var err error
+	if o.impl["zigo_other.go"], err = otherSource(env.version, runtime, name, builtTargets(images), exports); err != nil {
 		return fmt.Errorf("formatting generated code: %w", err)
 	}
-	runtime, err := runtimeFiles(env.version, usedFeatures(images, exports), lib.layout)
-	if err != nil {
-		return fmt.Errorf("copying the runtime: %w", err)
-	}
-	for file, data := range runtime {
-		impl[path.Join(runtimeDir, file)] = data
-	}
-	if err := checkPrivate(exports, lib.types, lib.docs.names, pkg, o.trim); err != nil {
+	if err := checkPrivate(exports, lib.types, lib.docs.names, o.pkg, o.trim); err != nil {
 		return err
 	}
-	wrappers, err := wrapperSource(env.version, pkg, importPath, name, exports, lib.types, skips, lib.docs, o.trim)
+	o.wrappers, err = wrapperSource(env.version, o.pkg, o.importPath, runtime, name, exports, lib.types, skips, lib.docs, o.trim)
 	if err != nil {
 		return fmt.Errorf("formatting generated code: %w", err)
 	}
-	if err := checkGoNames(wrappers, out, pkg, declOrigins(exports, lib.types, lib.docs.names, o.trim)); err != nil {
-		return err
-	}
-	if err := writeOutput(out, wrappers, impl); err != nil {
-		return err
+	return checkGoNames(o.wrappers, o.out, o.pkg, declOrigins(exports, lib.types, lib.docs.names, o.trim))
+}
+
+// report prints what zigo generated for the library.
+func (o *generated) report(say func(format string, args ...any)) {
+	images, exports, skips := o.lib.images, o.lib.exports, o.lib.skips
+	for _, w := range o.lib.warnings {
+		say("warning: %s", w)
 	}
 	for _, s := range skips {
-		fmt.Fprintf(os.Stderr, "zigo: skipped %s: %s\n", s.name, s.reason)
+		say("skipped %s: %s", s.name, s.reason)
 	}
 	fast, sometimes, count := 0, 0, 0
 	for _, e := range exports {
@@ -250,9 +525,8 @@ func generate(input, out, pkg string, o options, keep bool) error {
 			fast++
 		}
 	}
-	fmt.Fprintf(os.Stderr, "zigo: %s mode: %d of %d functions use the fast path, and %d more do on some platforms\n",
-		o.mode, fast, count, sometimes)
-	for _, t := range built {
+	say("%s mode: %d of %d functions use the fast path, and %d more do on some platforms", o.mode, fast, count, sometimes)
+	for _, t := range builtTargets(images) {
 		img := images[t.String()]
 		tl := ""
 		if img.threadLocals != nil {
@@ -262,10 +536,9 @@ func generate(input, out, pkg string, o options, keep bool) error {
 		if n := len(img.libcFunctions); n > 0 {
 			lc = fmt.Sprintf(", with libc for %d functions", n)
 		}
-		fmt.Fprintf(os.Stderr, "zigo: %s: %d functions, %d skipped, %s in memory, %d pointers to relocate%s%s\n",
+		say("%s: %d functions, %d skipped, %s in memory, %d pointers to relocate%s%s",
 			t, count, len(skips), size(img.memSize), len(img.relocs), tl, lc)
 	}
-	return nil
 }
 
 // builder builds the library for one platform and optimize mode.
@@ -454,6 +727,41 @@ func packageImportPath(dir string) (string, error) {
 			return "", fmt.Errorf("%s is not inside a Go module", dir)
 		}
 	}
+}
+
+// moduleRoot returns the directory of the go.mod of the module that dir is
+// in.
+func moduleRoot(dir string) (string, error) {
+	dir, err := filepath.Abs(dir)
+	if err != nil {
+		return "", err
+	}
+	for root := dir; ; root = filepath.Dir(root) {
+		if _, err := os.Stat(filepath.Join(root, "go.mod")); err == nil {
+			return root, nil
+		}
+		if filepath.Dir(root) == root {
+			return "", fmt.Errorf("%s is not inside a Go module", dir)
+		}
+	}
+}
+
+// writeRuntime writes the runtime's files into dir, replacing what zigo
+// generated there before.
+func writeRuntime(dir string, files map[string][]byte) error {
+	if err := os.RemoveAll(dir); err != nil {
+		return err
+	}
+	for file, data := range files {
+		file := filepath.Join(dir, filepath.FromSlash(file))
+		if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+			return err
+		}
+		if err := os.WriteFile(file, data, 0o644); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // writeOutput writes zigo.go into out and the rest into out/__zigo__,

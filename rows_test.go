@@ -291,10 +291,11 @@ func main() {
 			t.Fatal(err)
 		}
 	}
-	c, err := parseArgs([]string{"-export", "lib_", "-trim", "lib_", "-add", filepath.Join(dir, "added.zig"), dir})
+	args, err := parseArgs([]string{"-export", "lib_", "-trim", "lib_", "-add", filepath.Join(dir, "added.zig"), dir})
 	if err != nil {
 		t.Fatal(err)
 	}
+	c := args.jobs[0]
 	if err := generate(c.input, dir, "lib", c.options, false); err != nil {
 		t.Fatal(err)
 	}

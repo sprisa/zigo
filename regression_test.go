@@ -25,10 +25,11 @@ func requireZigCompiler(t *testing.T) {
 func TestBasicImage(t *testing.T) {
 	requireZigCompiler(t)
 	dir := filepath.Join("examples", "basic")
-	c, err := parseArgs(generateArgs(t, dir))
+	cmd, err := parseArgs(generateArgs(t, dir))
 	if err != nil {
 		t.Fatal(err)
 	}
+	c := cmd.jobs[0]
 	lib, err := buildLibrary(filepath.Join(dir, c.input), c.options, false)
 	if err != nil {
 		t.Fatal(err)
