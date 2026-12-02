@@ -62,14 +62,14 @@ Put the Zig source in a Go package directory, then add a `go:generate` line to o
 | File | Contents |
 | --- | --- |
 | `zigo.go` | A Go function for each `pub` or exported function, and a list of those zigo skipped |
-| `__zigo__/zigo_<os>_<arch>.zigo` | The image: the compiled library's code and data, as they are laid out in memory, and tables of its pointers, functions and source lines |
+| `__zigo__/zigo_<os>_<arch>.zigo` | The image: the compiled library's code and data, without long runs of zeros, and tables of its pointers, functions and source lines |
 | `__zigo__/zigo_<os>_<arch>.go` | The image's layout and the functions' offsets |
 | `__zigo__/zigo_other.go` | Stubs for platforms the library does not support |
 | `__zigo__/zig/` | The library's own copy of zigo's runtime, which loads the image and calls into it |
 
 `zigo.go` is the package's API, which your own code in the package can add to. `__zigo__` and `__zigo__/zig` are packages of their own. The go tool skips directories starting with `_` in patterns like `./...`, so it stays out of the way.
 
-The images are committed so that building your package needs only Go, as `go:embed` puts them into the binary. Without them, every build would need Zig, the way cgo needs a C compiler. There is one for each platform, and a program only includes its own. Their size is the library's: up to 30 KB each for the basic example, 1.7 MB for SQLite, and 2.5 MB for libghostty-vt. They are reproducible: the same Zig version generates the same files on any machine. That includes those for macOS, which you can generate on Linux.
+The images are committed so that building your package needs only Go, as `go:embed` puts them into the binary. Without them, every build would need Zig, the way cgo needs a C compiler. There is one for each platform, and a program only includes its own. Their size is the library's: up to 27 KB each for the basic example, 1.6 MB for SQLite, and 2.2 MB for libghostty-vt. They leave out what only a dynamic loader or an unwinder reads, and long runs of zeros, which the loader fills in. `TestImagesStaySmall` fails if an example's images grow more than about 2%. They are reproducible: the same Zig version generates the same files on any machine. That includes those for macOS, which you can generate on Linux.
 
 Each package holds one zigo library. `zigoLib.Available()` reports whether the current platform supports it.
 
@@ -432,7 +432,7 @@ On an M4 Max, with macOS:
 | Returning to Go and continuing, to wake something | 26 ns |
 | Locking and unlocking a `std.Io.Mutex` that nothing else is using | 1.4 ns |
 
-Using a `std.Io`, including for tasks, adds about 37 KB to a library's Linux images, and about 25 KB to its macOS ones, mostly for `std.Io`'s table of about 100 functions and the messages for those that are not supported. Only libraries that use it have this, and 23 KB more source in their copy of the runtime.
+Using a `std.Io`, including for tasks, adds about 22 KB to a library's Linux images, and about 20 KB to its macOS ones, mostly for `std.Io`'s table of about 100 functions and the messages for those that are not supported. Only libraries that use it have this, and 23 KB more source in their copy of the runtime.
 
 [examples/io](examples/io) has all of these, except for tasks.
 
