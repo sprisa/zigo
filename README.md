@@ -120,7 +120,7 @@ The libraries share one copy of zigo's runtime, in `__zigo__/zig` in the deepest
 - **Generate libraries that share a runtime in one command.** A library that zigo generates on its own gets its own copy, as before. zigo stops, rather than replace a runtime that a library from another command uses: one with a generated `zigo.go` in the runtime's directory, or under it.
 - **If one library fails to build, zigo writes none of them.**
 
-[examples/shared](examples/shared) tests this.
+[examples/shared](examples/shared) shows this.
 
 ### Functions
 
@@ -144,7 +144,7 @@ func Clone(src, dst string) error
 | `fn f(path: []const u8) !void` | `func F(path string) error` |
 | `fn f(path: []const u8) !T` | `func F(path string) (T, error)` |
 
-The Go function's parameters have the same names. [Types](#types) lists the rest, such as structs, and how zigo provides [allocators](#allocators). zigo skips functions that it cannot call yet, such as those that are generic or inline, or use tagged unions. `zigo.go` lists them, with the reason. [examples/functions](examples/functions) and [examples/values](examples/values) test all of this.
+The Go function's parameters have the same names. [Types](#types) lists the rest, such as structs, and how zigo provides [allocators](#allocators). zigo skips functions that it cannot call yet, such as those that are generic or inline, or use tagged unions. `zigo.go` lists them, with the reason. [examples/values](examples/values) shows the main types, and [tests/functions](tests/functions) and [tests/values](tests/values) test all of this.
 
 - **Each error has a constant**, such as `ErrWrongType` for `error.WrongType`, if its name can be part of one. That includes errors that only some platforms have. `errors.Is(err, ErrWrongType)` finds it, and so does `errors.Is(err, Error("WrongType"))`, which also works for functions that return `anyerror`, as those have no list of errors. Together, the constants are all the errors that the library can return, other than those, including from [streams](#streams-and-bulk-input). `Error` is a string type, so a `switch` can use them as well.
 - **Some errors match Go's too**, by name: `FileNotFound` is `fs.ErrNotExist`, `PathAlreadyExists` is `fs.ErrExist`, `AccessDenied` and `PermissionDenied` are `fs.ErrPermission`, and `OperationUnsupported` is `errors.ErrUnsupported`. These are the names that Zig's standard library uses. A Zig error is only a name, so a match does not say where an error came from. Other code can use the same name for something else, and so can Zig's standard library, which also returns `AccessDenied` for mapping a file that is busy. Use the constants to tell errors apart. Which errors match can grow.
@@ -180,7 +180,7 @@ func Delete(ctx context.Context, dir, id string) error {
 - **Private functions that nothing calls are not a problem.** Go's compiler and `go vet` do not report them, and `staticcheck` leaves generated files out of that check.
 - **[`-fast`](#fast-calls) patterns match Zig's names**, so they include the underscore: `-fast _remover*`.
 
-[examples/words](examples/words) tests this.
+[examples/words](examples/words) shows this.
 
 ### Docs
 
@@ -310,7 +310,7 @@ func CountEntries(path string) int64 {
 	zigoR := zigoLib.Call2(__zigo__.Fn_count_entries, ...)
 ```
 
-The analysis is tested two ways: hand-assembled code exercising each of its rules on both architectures, and [examples/fastmode](examples/fastmode), Zig functions named for what they really are (`bounded_*`, `unbounded_*`, or `maybe_*` for known misses), which a test checks the analysis against on each platform. For the jump tables, other tests change each thing that the proof needs, and compare which registers it thinks each instruction changes with Go's disassembler, for millions of random ones. For libghostty-vt it picks 70 of 209 functions, and for SQLite 42 of 276.
+The analysis is tested two ways: hand-assembled code exercising each of its rules on both architectures, and [tests/fastmode](tests/fastmode), Zig functions named for what they really are (`bounded_*`, `unbounded_*`, or `maybe_*` for known misses), which a test checks the analysis against on each platform. For the jump tables, other tests change each thing that the proof needs, and compare which registers it thinks each instruction changes with Go's disassembler, for millions of random ones. For libghostty-vt it picks 70 of 209 functions, and for SQLite 42 of 276.
 
 Some functions look quick, but are not safe to pick. Many of SQLite's simplest ones, such as `sqlite3_changes`, can wait for a lock. Ghostty's `_new` and `_free` functions call the allocator they are given. Functions that read a string or a list take longer for longer ones.
 
@@ -323,13 +323,14 @@ Some functions look quick, but are not safe to pick. Many of SQLite's simplest o
 | `github.com/sprisa/zigo` | The `zigo` command |
 | `github.com/sprisa/zigo/zig` | The source of the runtime that each library gets a copy of, and `zigo.zig`, the Zig module every library is built with. Generated code does not import it. |
 | `github.com/sprisa/zigo/sqlite` | SQLite without cgo, in a Go module of its own |
-| `github.com/sprisa/zigo/examples/...` | Examples, which are also the test suite's subjects |
+| `github.com/sprisa/zigo/examples/...` | [Examples](#examples) |
+| `github.com/sprisa/zigo/tests/...` | Libraries for zigo's tests |
 
 ## Portable libraries
 
 A package with a zigo library works in any Go program, as any other dependency does, including when it is vendored. (If you move the package to another import path, run `go generate` again.) It needs no Zig, C compiler, libc or zigo, and does not depend on which versions of zigo other packages use.
 
-That is because each library has its own copy of zigo's runtime. An image and its runtime must agree on details such as how a Zig stack is laid out, down to the byte. If packages shared one runtime, Go would choose its newest version for all of them, whichever version of zigo had built their images. Instead, zigo writes both at once, from [one definition](layout.go) of that layout. [examples/portable](examples/portable) tests libraries with different layouts running together in one program.
+That is because each library has its own copy of zigo's runtime. An image and its runtime must agree on details such as how a Zig stack is laid out, down to the byte. If packages shared one runtime, Go would choose its newest version for all of them, whichever version of zigo had built their images. Instead, zigo writes both at once, from [one definition](layout.go) of that layout. [tests/portable](tests/portable) tests libraries with different layouts running together in one program.
 
 To upgrade a library to a new version of zigo, run `go generate` again.
 
@@ -461,7 +462,7 @@ On an M4 Max, with macOS:
 
 Using a `std.Io`, including for tasks, adds about 22 KB to a library's Linux images, and about 20 KB to its macOS ones, mostly for `std.Io`'s table of about 100 functions and the messages for those that are not supported. Only libraries that use it have this, and 23 KB more source in their copy of the runtime.
 
-[examples/io](examples/io) has all of these, except for tasks.
+[examples/io](examples/io) shows the basics, and [tests/io](tests/io) tests all of these, except for tasks.
 
 ### Zig tasks
 
@@ -504,7 +505,7 @@ On an M4 Max, with macOS:
 
 Each task that is waiting uses about 25 KB of memory there, mostly for its stack. Functions with a `std.Io` that start no tasks cost about the same as without this, but their libraries have its code: zigo cannot tell whether a library starts any, as that is through `std.Io`'s table of functions.
 
-[examples/tasks](examples/tasks) has all of these.
+[tests/tasks](tests/tasks) tests all of these.
 
 ### Exported functions
 
@@ -537,7 +538,7 @@ zigo skips functions it cannot call correctly, and lists them with the reason at
 - **On macOS arm64, a Zig `packed struct` of less than 64 bits that could be passed on the stack**, because there are many parameters. There, other structs of one integer are passed differently, and one whose field is called `bits` looks the same in Zig's debug info.
 - **A `va_list`**, which Go cannot make, or a 16, 80 or 128-bit float.
 
-Calls with floats, with structs, or that need more than 6 registers go through an adapter. This is a small function zigo generates and compiles, which takes the values in a way zigo can pass, and makes the real call. So a compiler applies each platform's rules for passing values, rather than zigo. Functions compiled by Zig have adapters in Zig, and others in C, because the two do not always agree. For example, on arm64, Zig 0.17 passes `struct { a: [2][2]f32 }` differently from what C's rules say. If a call only needs an adapter for its floats, they are in registers. Otherwise, its parameters and result are in a block on the goroutine's stack, so it allocates nothing. If a struct in it has pointers, or the function has a `std.Io`, the block is on the heap. On an M4 Max, a fast call with a float took 8 ns, and one with a small struct 10 ns. [examples/byvalue](examples/byvalue) tests these with C and Zig.
+Calls with floats, with structs, or that need more than 6 registers go through an adapter. This is a small function zigo generates and compiles, which takes the values in a way zigo can pass, and makes the real call. So a compiler applies each platform's rules for passing values, rather than zigo. Functions compiled by Zig have adapters in Zig, and others in C, because the two do not always agree. For example, on arm64, Zig 0.17 passes `struct { a: [2][2]f32 }` differently from what C's rules say. If a call only needs an adapter for its floats, they are in registers. Otherwise, its parameters and result are in a block on the goroutine's stack, so it allocates nothing. If a struct in it has pointers, or the function has a `std.Io`, the block is on the heap. On an M4 Max, a fast call with a float took 8 ns, and one with a small struct 10 ns. [tests/byvalue](tests/byvalue) tests these with C and Zig.
 
 zigo reads signatures from a Debug build of the library, because debug info from optimized code can leave out parameters. The images themselves are built with `-O`.
 
@@ -663,7 +664,7 @@ Some things differ from a normal program:
 - **`malloc` is zigo's own**, in [zig/libc/malloc.zig](zig/libc/malloc.zig). It scales across cores, and keeps freed blocks of up to 8 MiB for reuse: at most 32 MiB of large ones, plus 2 MiB for each CPU. Small blocks are never returned to the kernel.
 - Each library has its own libc, so memory one library allocates must be freed by the same library.
 
-Building musl takes about 8 seconds per platform, once for each Zig version and `-stack` size. [examples/libc](examples/libc) tests the main parts of this.
+Building musl takes about 8 seconds per platform, once for each Zig version and `-stack` size. [tests/libc](tests/libc) tests the main parts of this.
 
 musl is under the MIT license, whose notice programs that include it must carry.
 
@@ -683,12 +684,12 @@ panic: zig: index out of bounds: index 5, len 3
 		basic.zig:91
 
 goroutine 1 [running]:
-github.com/sprisa/zigo/examples/basic/__zigo__/zig.(*Library).call(0x18bc98, 0x11c74, 0x5, 0x0, 0x0, 0x0, 0x0, 0x0)
-	/src/examples/basic/__zigo__/zig/call_native.go:42 +0x164
-github.com/sprisa/zigo/examples/basic/__zigo__/zig.(*Library).Call1(...)
-	/src/examples/basic/__zigo__/zig/call.go:13
-github.com/sprisa/zigo/examples/basic.Lookup(...)
-	/src/examples/basic/zigo.go:73
+github.com/sprisa/zigo/tests/basic/__zigo__/zig.(*Library).call(0x18bc98, 0x11c74, 0x5, 0x0, 0x0, 0x0, 0x0, 0x0)
+	/src/tests/basic/__zigo__/zig/call_native.go:42 +0x164
+github.com/sprisa/zigo/tests/basic/__zigo__/zig.(*Library).Call1(...)
+	/src/tests/basic/__zigo__/zig/call.go:13
+github.com/sprisa/zigo/tests/basic.Lookup(...)
+	/src/tests/basic/zigo.go:73
 main.main()
 	/src/main.go:5 +0x44
 ```
@@ -771,16 +772,16 @@ libghostty-vt's `simd` option is a different matter: it adds the C++ libraries s
 
 ### Build cost
 
-zigo reports each build's time and peak memory, and `-stats` writes them per step as JSON. `TestExamplesUpToDate` fails if building an example takes more memory than its budget, and on GitHub Actions adds each example's build time and peak memory to the job summary.
+zigo reports each build's time and peak memory, and `-stats` writes them per step as JSON. `TestExamplesUpToDate` fails if building an example, or a library for the tests, takes more memory than its budget, and on GitHub Actions adds each one's build time and peak memory to the job summary.
 
-| Example | Cold | Warm |
+| Library | Cold | Warm |
 | --- | --- | --- |
-| basic | 15 s, 431 MiB (builds compiler-rt once) | 0.7 s |
-| libc | 16 s, 347 MiB (builds libc once, with compiler-rt already built) | 0.8 s |
-| ghostty | 188 s, 1.6 GiB on Linux (downloads and builds Ghostty five times) | 3.5 s |
-| portable | 15 s, 345 MiB (builds libc once for its larger stacks, with compiler-rt already built) | 0.6 s |
-| byvalue | 17 s, 399 MiB on macOS; 66 s, 1.7 GiB on Linux | 1.5 s |
-| modules | 60 s, 1.7 GiB on Linux (46 s of it for Zig to compile its build system, once) | 0.9 s on macOS |
+| tests/basic | 15 s, 431 MiB (builds compiler-rt once) | 0.7 s |
+| tests/libc | 16 s, 347 MiB (builds libc once, with compiler-rt already built) | 0.8 s |
+| examples/ghostty | 188 s, 1.6 GiB on Linux (downloads and builds Ghostty five times) | 3.5 s |
+| tests/portable | 15 s, 345 MiB (builds libc once for its larger stacks, with compiler-rt already built) | 0.6 s |
+| tests/byvalue | 17 s, 399 MiB on macOS; 66 s, 1.7 GiB on Linux | 1.5 s |
+| examples/modules | 60 s, 1.7 GiB on Linux (46 s of it for Zig to compile its build system, once) | 0.9 s on macOS |
 | [sqlite](sqlite) | 70 s, 1 GiB on macOS (builds SQLite five times) | 1.3 s |
 
 Zig's cache does most of the work on later runs. zigo keeps compiler-rt, libc, its own Zig sources and the program that reads modules from `build.zig` in its directory under the user cache directory, so Zig can reuse them. Zig's cache for code that zigo compiles itself is there too, unless `ZIG_LOCAL_CACHE_DIR` says otherwise.
@@ -795,39 +796,38 @@ Memory use is close to cgo's. Zig's stacks are not part of Go's heap, so they do
 
 ## Examples
 
+Each example is a Go package with a Zig library. The first four have `Example` functions, which `go doc` shows, and which their tests check.
+
 | Example | What it shows |
 | --- | --- |
-| [basic](examples/basic) | Every supported type, globals, vtables, panics, system calls, a stack overflow |
-| [streams](examples/streams) | Streams and bulk input, with a log parser |
-| [threadlocal](examples/threadlocal) | `threadlocal` variables and `std.heap.smp_allocator` |
-| [fastmode](examples/fastmode) | Ground truth for the boundedness analysis that picks fast calls |
-| [libc](examples/libc) | libc from a single Zig file: `errno`, mutexes, streams, constructors, `malloc`, and what becomes a panic |
-| [modules](examples/modules) | A library that imports modules from its `build.zig`, and a panic in one |
-| [portable](examples/portable) | Larger stacks, and libraries with different runtimes in one program |
-| [byvalue](examples/byvalue) | Floats, structs and unions by value, and many parameters, in C and Zig |
-| [shared](examples/shared) | Two libraries generated together, which share one runtime |
+| [hello](examples/hello) | Zig functions that Go calls as its own, with strings, errors and an allocator. Start here. |
+| [values](examples/values) | Zig's structs, enums, slices and optional values, as Go's |
+| [io](examples/io) | Functions that take a `std.Io`, which Go cancels with a context, and Zig's tasks, which run on goroutines |
+| [streams](examples/streams) | A log parser that Go reads as a stream, many entries in each call |
 | [words](examples/words) | Private functions and types, which the package's own Go code wraps |
+| [shared](examples/shared) | Two libraries generated together, which share one runtime |
+| [modules](examples/modules) | A library that imports modules from its `build.zig`, and a panic in one |
 | [xxh64](examples/xxh64) | XXH64 in Zig, with the API of [cespare/xxhash](https://github.com/cespare/xxhash), which uses Go assembly, and which its [bench](examples/xxh64/bench) module compares it with. On an Apple M4 Max, `Sum64` takes about the same time for 16 KiB or more, and up to 5% longer for 4 KiB. Each call costs more, so smaller data takes longer: 44 ns instead of 38 ns for 1 KiB, and 8.6 ns instead of 2.0 ns for 4 bytes. Small `Digest` hashes make several calls, so they take up to about four times as long. While another goroutine hashes 256 MiB, a garbage collection takes 0.15 ms instead of 47 ms on macOS, and 2–3 ms instead of 49–57 ms on Linux in Docker, as hashing is split into short calls. |
-| [io](examples/io) | Functions that take a `std.Io`: a queue, locks, clocks, cancelation, and what zigo does not support |
-| [tasks](examples/tasks) | Zig tasks: cancelation, cleaning up, panics, allocators, and tasks that are forgotten |
 | [ghostty](examples/ghostty) | libghostty-vt, an existing Zig project built with its own `build.zig`, with all 209 of its C API functions, and a stream of a screen's cells from an added Zig file. [readme/main.go](examples/ghostty/readme/main.go) is go-libghostty's README example with only the import changed, and a test builds it with `CGO_ENABLED=0`, checks the binary is static, and runs it. |
+
+The libraries in [tests](tests) are for zigo's own tests, of cases such as every type that an `export fn` can have, panics, threadlocal variables, libc, calls by value, and the analysis that picks fast calls.
 
 ## Development
 
 ```sh
-go generate ./examples/...   # needs Zig
-go test -timeout 30m ./...   # also regenerates every example and checks it is up to date
+go generate ./examples/... ./tests/...   # needs Zig
+go test -timeout 30m ./...                # also regenerates every library and checks it is up to date
 
 (cd sqlite/lib && go generate) && (cd sqlite && go test ./...)   # SQLite, a module of its own
 ```
 
-Each example is also a test suite: its tests call the Zig library and check the results, the Go runtime's behavior during calls, and panics. `TestExamplesUpToDate` regenerates every example, and SQLite, the way its `go:generate` line does and compares the output with the committed files, so a change to the generator shows up as a diff. The CI workflow in [.github/workflows](.github/workflows) is turned off for now, so the tests run by hand on the platforms in [Platforms](#platforms).
+The libraries in [tests](tests) have the tests that call Zig and check the results, the Go runtime's behavior during calls, and panics. `TestExamplesUpToDate` regenerates every example and test library, and SQLite, the way its `go:generate` line does and compares the output with the committed files, so a change to the generator shows up as a diff. The CI workflow in [.github/workflows](.github/workflows) is turned off for now, so the tests run by hand on the platforms in [Platforms](#platforms).
 
 The tests that call Zig skip on unsupported platforms. They run on macOS and Linux. On macOS, run the Linux ones in a container, and those for Intel Macs with Rosetta:
 
 ```sh
 docker run --rm -v "$PWD":/src -w /src golang:1.27 go test ./...
-GOARCH=amd64 CGO_ENABLED=0 go test ./examples/...
+GOARCH=amd64 CGO_ENABLED=0 go test ./examples/... ./tests/...
 ```
 
 ## License

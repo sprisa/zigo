@@ -20,11 +20,11 @@ func requireZigCompiler(t *testing.T) {
 	}
 }
 
-// TestBasicImage builds examples/basic and checks its images for bugs found
+// TestBasicImage builds tests/basic and checks its images for bugs found
 // before, on every platform.
 func TestBasicImage(t *testing.T) {
 	requireZigCompiler(t)
-	dir := filepath.Join("examples", "basic")
+	dir := filepath.Join("tests", "basic")
 	cmd, err := parseArgs(generateArgs(t, dir))
 	if err != nil {
 		t.Fatal(err)
