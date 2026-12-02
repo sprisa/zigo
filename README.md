@@ -2,6 +2,9 @@
 
 Call Zig from Go without cgo.
 
+> [!WARNING]
+> **Do not use zigo in production yet.** It is experimental, and its API, generated code and runtime will change without notice until v1.
+
 zigo builds a Zig library into a memory image, generates Go functions for its `pub` functions, and loads the image when your program first calls it. Your program stays a single binary built with `CGO_ENABLED=0`, which is static on Linux, and building it needs only Go: the generated files are committed. They have no dependencies, not even on zigo, so your library is portable too: [any program can use it](#portable-libraries).
 
 It also works with C, which Zig compiles, including C that needs libc: [sqlite](sqlite) is an SQLite package for Go, with a `database/sql` driver, that needs no cgo. In its [benchmarks](sqlite/README.md#benchmarks), it is usually faster than the other SQLite drivers tested, including those that use cgo.
@@ -42,12 +45,36 @@ comptime {
 for user, err := range lib.Users(users) {
 ```
 
-**Status:** experimental. Linux and [macOS](#macos), on amd64 and arm64. On other platforms the generated code compiles. There, [functions that can fail](#functions) return an error that is `errors.ErrUnsupported`, and other calls panic with it.
+**Status:** experimental. Linux and [macOS](#macos), on amd64 and arm64: see [Platforms](#platforms).
 
 ## Requirements
 
 - Go 1.26 or newer.
 - Zig 0.17 to generate. Building the Go package afterwards needs only Go.
+
+## Platforms
+
+| | Linux | macOS | Windows | FreeBSD | OpenBSD | NetBSD | Android | iOS |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| amd64 | Yes | Yes | No | No | No | No | No | No |
+| arm64 | Yes | Yes | No | No | No | No | No | No |
+
+Other architectures, such as 386, arm, riscv64, loong64, ppc64le and s390x, and other systems, such as illumos and WebAssembly, are not supported.
+
+- **macOS 13 and later.**
+- **Any amd64 or arm64 CPU.** Libraries are built for the baseline of each: x86-64, as with Go's default `GOAMD64=v1`, and ARMv8.0.
+- **With or without cgo.**
+- **On platforms that are not supported, the generated code compiles.** `zigoLib.Available()` returns false, [functions that can fail](#functions) return an error that is `errors.ErrUnsupported`, and other calls panic with it.
+- **Do not use zigo on Android or iOS.** Go builds for them use the Linux and macOS images, as Go treats Android as Linux and iOS as macOS. They are untested there, and iOS does not let programs load code.
+
+Each change is tested on:
+
+| Platform | Tested on |
+| --- | --- |
+| Linux amd64 | Ubuntu 26.04 in an emulated x86-64 virtual machine, with and without the race detector. Not on real x86 hardware. |
+| Linux arm64 | An Apple M4 Max, in a container with Linux 7.2, with and without the race detector |
+| macOS amd64 | Rosetta 2 on an Apple M4 Max. Not on an Intel Mac. |
+| macOS arm64 | An Apple M4 Max with macOS 27.2, with and without the race detector |
 
 ## Usage
 
@@ -794,7 +821,7 @@ go test -timeout 30m ./...   # also regenerates every example and checks it is u
 (cd sqlite/lib && go generate) && (cd sqlite && go test ./...)   # SQLite, a module of its own
 ```
 
-Each example is also a test suite: its tests call the Zig library and check the results, the Go runtime's behavior during calls, and panics. `TestExamplesUpToDate` regenerates every example, and SQLite, the way its `go:generate` line does and compares the output with the committed files, so a change to the generator shows up as a diff. CI runs everything on amd64 and arm64 Linux, without cgo and with the race detector, and runs the tests that call Zig on macOS too, on arm64 and, with Rosetta, amd64.
+Each example is also a test suite: its tests call the Zig library and check the results, the Go runtime's behavior during calls, and panics. `TestExamplesUpToDate` regenerates every example, and SQLite, the way its `go:generate` line does and compares the output with the committed files, so a change to the generator shows up as a diff. The CI workflow in [.github/workflows](.github/workflows) is turned off for now, so the tests run by hand on the platforms in [Platforms](#platforms).
 
 The tests that call Zig skip on unsupported platforms. They run on macOS and Linux. On macOS, run the Linux ones in a container, and those for Intel Macs with Rosetta:
 
