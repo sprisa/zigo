@@ -46,7 +46,7 @@ func TestReadFunction(t *testing.T) {
 		t.Errorf("read %+v, %v", f, err)
 	}
 	if f, err := readFunction(description("function", "two words", "void", "false", "false", "false", "false", "false", "0", "0", "direct")); err != nil ||
-		f.problem != `"two words" does not make a Go function's name` {
+		f.problem != `"two words" does not make a Go function's name; give it a name of letters, digits and underscores` {
 		t.Errorf("read %+v, %v", f, err)
 	}
 	for n := range len(good) {
@@ -96,55 +96,55 @@ func TestFunctionProblems(t *testing.T) {
 	requireZigCompiler(t)
 	many := func(n int) string { return strings.TrimSuffix(strings.Repeat("_: u8, ", n), ", ") }
 	cases := []struct{ name, source, want string }{
-		{"generic", "(_: anytype) void {}", "it is generic"},
-		{"comptimeParam", "(comptime n: u8) u8 { return n; }", "it is generic"},
-		{"genericResult", "(comptime T: type, v: T) T { return v; }", "it is generic"},
+		{"generic", "(_: anytype) void {}", "it is generic; add a pub fn with concrete types that calls it"},
+		{"comptimeParam", "(comptime n: u8) u8 { return n; }", "it is generic; add a pub fn"},
+		{"genericResult", "(comptime T: type, v: T) T { return v; }", "it is generic; add a pub fn"},
 		{"wide", "(_: u128) void {}", "u128 is not supported; use an integer of up to 64 bits"},
 		{"half", "(_: f16) void {}", "f16 is not supported; use f32 or f64"},
 		{"wideEnum", "(_: enum(u65) { a }) void {}", "use an enum with up to 64 bits"},
 		{"sentinel", "(_: [:0]const u8) void {}", "do not end with a 0. Take a []const u8"},
-		{"aligned", "(_: []align(16) const u8) void {}", "do not have its alignment"},
-		{"volatileSlice", "(_: []volatile u8) void {}", "[]volatile u8 is not supported"},
+		{"aligned", "(_: []align(16) const u8) void {}", "do not have its alignment. Take a slice without align"},
+		{"volatileSlice", "(_: []volatile u8) void {}", "[]volatile u8 is not supported; use a slice without volatile or allowzero"},
 		{"mutable", "(_: [][]const u8) void {}", "[][]const u8 is not supported, because Go would not see changes to it"},
 		{"mutableEnums", "(_: []enum { a, b }) void {}", "because Go would not see changes to it"},
-		{"pointers", "(_: []const *u8) void {}", "*u8 is not supported"},
+		{"pointers", "(_: []const *u8) void {}", "*u8 is not supported in a struct, slice or result; take it as a parameter of its own, or use a slice or an index"},
 		{"sentinels", "(_: []const [:0]const u8) void {}", "do not end with a 0"},
 		{"otherSentinel", "(_: [:1]const u16) void {}", "do not end with a sentinel. Take a slice without one"},
 		{"zeroSentinel", "(_: [:0]const u32) void {}", "do not end with a sentinel. Take a slice without one"},
-		{"optionalPointers", "(_: []const ?*u8) void {}", "?*u8 is not supported"},
-		{"optionalOptional", "(_: ??u8) void {}", "??u8 is not supported"},
-		{"optionalError", "() ?error{A} { return null; }", "result: an error is only supported"},
+		{"optionalPointers", "(_: []const ?*u8) void {}", "?*u8 is not supported in a struct, slice or result; take it as a parameter"},
+		{"optionalOptional", "(_: ??u8) void {}", "??u8 is not supported; use one ?"},
+		{"optionalError", "() ?error{A} { return null; }", "result: an error is only supported as what a function fails with; return it as one, as in !void"},
 		{"empty", "(_: struct {}) void {}", "use a struct with named fields"},
 		{"tuple", "(_: struct { u8, u8 }) void {}", "use a struct with named fields"},
-		{"noArray", "(_: struct { a: u8, b: [0]u8 }) void {}", "field b: [0]u8 is not supported"},
-		{"comptimeField", "(_: struct { a: u8, comptime b: u8 = 1 }) void {}", "field b is comptime"},
-		{"atomic", "(_: struct { a: std.atomic.Value(u32) }) void {}", "field a: atomic.Value(u32) is not supported"},
+		{"noArray", "(_: struct { a: u8, b: [0]u8 }) void {}", "field b: [0]u8 is not supported; leave it out, or use an array of at least one element"},
+		{"comptimeField", "(_: struct { a: u8, comptime b: u8 = 1 }) void {}", "field b is comptime, which is not supported; make it a constant declared in the struct"},
+		{"atomic", "(_: struct { a: std.atomic.Value(u32) }) void {}", "field a: atomic.Value(u32) is not supported, because a copy of it would not be atomic; keep it in Zig's memory"},
 		{"arrayList", "(_: std.ArrayList(u8)) void {}", "field items: []u8 is not supported in a struct"},
 		{"arrayLists", "(_: []const std.ArrayList(u8)) void {}", "field items: []u8 is not supported in a struct"},
-		{"allocatorField", "(_: struct { a: std.mem.Allocator }) void {}", "field a: mem.Allocator's field ptr: *anyopaque is not supported"},
+		{"allocatorField", "(_: struct { a: std.mem.Allocator }) void {}", "field a: std.mem.Allocator is only supported as a parameter of its own; take it as one, rather than as part of another type or a result"},
 		{"map", "(_: std.StringHashMapUnmanaged(u8)) void {}", "is not supported"},
-		{"vector", "(_: @Vector(4, f32)) void {}", "@Vector(4, f32) is not supported"},
-		{"nothing", "(_: void) void {}", "parameter 1: void is not supported"},
-		{"errorParam", "(_: error{A}) void {}", "parameter 1: an error is only supported"},
-		{"errorUnionParam", "(_: error{A}!u8) void {}", "parameter 1: an error union is only supported"},
-		{"errorResult", "() error{A} { return error.A; }", "result: an error is only supported"},
-		{"never", "() noreturn { @panic(\"never\"); }", "result: noreturn is not supported"},
-		{"string", "() zigo.String { return undefined; }", "result: returning string is not supported"},
+		{"vector", "(_: @Vector(4, f32)) void {}", "@Vector(4, f32) is not supported; use an array"},
+		{"nothing", "(_: void) void {}", "parameter 1: void is not supported; leave it out"},
+		{"errorParam", "(_: error{A}) void {}", "parameter 1: an error is only supported as what a function fails with; return it as one"},
+		{"errorUnionParam", "(_: error{A}!u8) void {}", "parameter 1: an error union is only supported as a result; take the value without the error"},
+		{"errorResult", "() error{A} { return error.A; }", "result: an error is only supported as what a function fails with; return it as one"},
+		{"never", "() noreturn { @panic(\"never\"); }", "result: noreturn is not supported; return void"},
+		{"string", "() zigo.String { return undefined; }", "result: returning string is not supported; return a []const u8 or another slice"},
 		{"packed3", "(_: packed struct(u3) { a: u3 }) void {}", "use a packed struct of 8, 16, 32 or 64 bits"},
-		{"packedUnion", "(_: packed union { a: u8, b: i8 }) void {}", "is not supported"},
+		{"packedUnion", "(_: packed union { a: u8, b: i8 }) void {}", "is not supported; use an extern union"},
 		{"tagged", "(_: union(enum) { a: u8 }) void {}", "use an extern union"},
 		{"taggedField", "() struct { a: union(enum) { a: u8 } } { return undefined; }", "field a: "},
 		{"pointerUnion", "() !extern union { p: *u8 } { return error.A; }", "Go's garbage collector would not see"},
-		{"many13", "(" + many(13) + ") void {}", "it needs 13 parameters"},
+		{"many13", "(" + many(13) + ") void {}", "it needs 13 parameters, with those that zigo adds for its result and memory, but can have 12; pass some of them in a struct"},
 		{"many12", "(" + many(12) + ") !u8 { return 1; }", "it needs 13 parameters"},
 		{"many11", "(" + many(11) + ", _: std.mem.Allocator) !u8 { return 1; }", "it needs 13 parameters"},
 
 		// What these return or keep would be freed after the call.
-		{"allocPointer", "(a: std.mem.Allocator) !*u32 { return a.create(u32); }", "its result is a *u32, which could keep memory"},
+		{"allocPointer", "(a: std.mem.Allocator) !*u32 { return a.create(u32); }", "its result is a *u32, which could keep memory from its allocator, but zigo frees that after the call; use an allocator of its own for what must last, such as std.heap.smp_allocator"},
 		{"allocOptional", "(a: std.mem.Allocator) ?*u32 { return a.create(u32) catch null; }", "its result is a ?*u32, which could keep memory"},
 		{"allocMany", "(a: std.mem.Allocator) ![*]u8 { return (try a.alloc(u8, 1)).ptr; }", "its result is a [*]u8, which could keep memory"},
 		{"allocStruct", "(a: std.mem.Allocator) !extern struct { p: *u32 } { return .{ .p = try a.create(u32) }; }", "which could keep memory"},
-		{"allocHandle", "(_: std.mem.Allocator, _: *Handle) void {}", "parameter 2 is a *lib.Handle, which could keep memory"},
+		{"allocHandle", "(_: std.mem.Allocator, _: *Handle) void {}", "parameter 2 is a *lib.Handle, which could keep memory from its allocator, but zigo frees that after the call; use an allocator of its own"},
 		{"allocOptionalHandle", "(_: std.mem.Allocator, _: ?*Handle) void {}", "parameter 2 is a ?*lib.Handle, which could keep memory"},
 		{"allocConstHandle", "(_: std.mem.Allocator, _: *const ConstHandle) void {}", "parameter 2 is a *const lib.ConstHandle, which could keep memory"},
 		{"allocList", "(_: std.mem.Allocator, _: *std.ArrayList(u8)) void {}", "which could keep memory"},
@@ -154,7 +154,7 @@ func TestFunctionProblems(t *testing.T) {
 		{"allocFunction", "(_: std.mem.Allocator, _: *const fn () void) void {}", "which could keep memory"},
 
 		// What these return could point into a copy.
-		{"intoStruct", "(p: *const Copied) *const u64 { return &p.b; }", "its result is a *const u64, which could point into parameter 1"},
+		{"intoStruct", "(p: *const Copied) *const u64 { return &p.b; }", "its result is a *const u64, which could point into parameter 1, but that is a copy that only lasts for the call; return a copy, made with an allocator parameter"},
 		{"intoOptional", "(_: u8, p: ?*Copied) error{A}!?*const u64 { return if (p) |v| &v.b else null; }", "which could point into parameter 2"},
 		{"intoArray", "(p: *const Copied) [*]const u16 { return &p.c; }", "which could point into parameter 1"},
 		{"intoBytes", "(p: *const Copied) [*]const u8 { return std.mem.asBytes(p); }", "which could point into parameter 1"},
@@ -162,14 +162,14 @@ func TestFunctionProblems(t *testing.T) {
 		{"intoAnything", "(p: *Copied) *anyopaque { return p; }", "which could point into parameter 1"},
 		{"intoExtern", "(p: *const Copied) extern struct { p: *const u64 } { return .{ .p = &p.b }; }", "which could point into parameter 1"},
 
-		{"platform", "(_: if (builtin.os.tag == .linux) u32 else u16) void {}", "its parameters or result are different on darwin/amd64"},
+		{"platform", "(_: if (builtin.os.tag == .linux) u32 else u16) void {}", "its parameters or result are different on darwin/amd64; use types of the same size on every platform, such as u32 rather than c_long, or -platforms for those that have the same"},
 		{"platformField", "(_: struct { a: if (builtin.os.tag == .linux) u64 else u32, b: u8, c: u8 }) !void {}", "are different on darwin/amd64"},
 		{"platformEnum", "() !(if (builtin.os.tag == .linux) enum { a, b } else enum { b, a }) { return .a; }", "are different on darwin/amd64"},
 		{"platformResult", "() !if (builtin.cpu.arch == .aarch64) u8 else i8 { return 1; }", "are different on linux/amd64"},
 		{"platformFails", "() if (builtin.os.tag == .linux) u8 else error{A}!u8 { return 1; }", "are different on darwin/amd64"},
 		{"platformOptional", "() if (builtin.os.tag == .linux) u8 else ?u8 { return 1; }", "are different on darwin/amd64"},
 		{"platformProblem", "(_: if (builtin.os.tag == .linux) u32 else u128) void {}", "on darwin/amd64, parameter 1: u128 is not supported"},
-		{`@"two words"`, "() void {}", `"two words" does not make a Go function's name`},
+		{`@"two words"`, "() void {}", `"two words" does not make a Go function's name; give it a name of letters, digits and underscores`},
 	}
 	source := `
 const builtin = @import("builtin");
@@ -225,14 +225,16 @@ pub export fn exported(n: u8) u8 { return n; }
 		}
 	}
 	cases = append(cases, []struct{ name, source, want string }{
-		{"inlined", "", "it is inline"},
-		{"missing", "", "it is missing on darwin/amd64"},
-		{"extra", "", "only some platforms have it, such as darwin/amd64"},
+		{"inlined", "", "it is inline; remove inline, or add a pub fn that calls it"},
+		{"missing", "", "it is missing on darwin/amd64; declare it on every platform, or use -platforms for those that have it"},
+		{"extra", "", "only some platforms have it, such as darwin/amd64; declare it on every platform"},
 	}...)
 	for _, c := range cases {
 		name := strings.Trim(c.name, `@"`)
 		if got, ok := skips[name]; !ok || !strings.Contains(got, c.want) {
 			t.Errorf("%s%s is skipped because %q, want %q", name, c.source, got, c.want)
+		} else {
+			checkSuggestion(t, name, got)
 		}
 		delete(skips, name)
 	}
@@ -347,7 +349,7 @@ func TestFunctionErrors(t *testing.T) {
 		{"pub fn f() void { const x: u8 = 300; _ = x; }", "cannot represent integer value '300'"},
 		// Zig's linker for macOS crashes on an empty library, so zigo must stop
 		// before it links one.
-		{"pub fn f(_: anytype) void {}", "mark them with `pub`. It skipped:\nf: it is generic"},
+		{"pub fn f(_: anytype) void {}", "mark them with `pub`. It skipped:\nf: it is generic; add a pub fn"},
 		{"fn f() void {}", "mark them with `pub`"},
 	} {
 		if _, err := generateSource(t, c.source, options{}); err == nil || !strings.Contains(err.Error(), c.want) {
@@ -566,5 +568,44 @@ fn ok() void {}
 		if !strings.Contains(code, want) {
 			t.Errorf("the generated code lacks %q", want)
 		}
+	}
+}
+
+// checkSuggestion checks that the reason why zigo skipped a function says
+// what to do instead, after a semicolon or a full stop, as every reason must.
+func checkSuggestion(t *testing.T, name, reason string) {
+	t.Helper()
+	if !strings.Contains(reason, "; ") && !strings.Contains(reason, ". ") {
+		t.Errorf("%s is skipped because %q, which does not say what to do instead", name, reason)
+	}
+}
+
+// Every function that the examples and test libraries skip has a reason
+// that says what to do instead.
+func TestSkipReasonsSuggest(t *testing.T) {
+	count := 0
+	for _, dir := range libraryDirs(t) {
+		for _, pattern := range []string{"zigo.go", filepath.Join("*", "zigo.go")} {
+			files, err := filepath.Glob(filepath.Join(dir, pattern))
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, file := range files {
+				data, err := os.ReadFile(file)
+				if err != nil {
+					t.Fatal(err)
+				}
+				for line := range strings.Lines(string(data)) {
+					if rest, ok := strings.CutPrefix(line, "//   - "); ok {
+						name, reason, _ := strings.Cut(strings.TrimSpace(rest), ": ")
+						checkSuggestion(t, file+": "+name, reason)
+						count++
+					}
+				}
+			}
+		}
+	}
+	if count == 0 {
+		t.Error("no skipped functions found")
 	}
 }

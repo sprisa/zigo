@@ -114,21 +114,31 @@ fn problemIn(comptime T: type, comptime direction: Direction, comptime outer: []
     @setEvalBranchQuota(branch_quota);
     for (outer) |O| if (O == T) return null;
     const unsupported = @typeName(T) ++ " is not supported";
-    if (T == std.Io) return "std.Io is only supported as a parameter of its own";
+    // Pointers that a function takes or returns are handled before this.
+    const in_value = " in a struct, slice or result; take it as a parameter of its own, or use a slice or an index";
+    if (T == std.Io) return "std.Io is only supported as a parameter of its own; take it as one, rather than as part of another type or a result";
+    if (T == std.mem.Allocator) return "std.mem.Allocator is only supported as a parameter of its own; take it as one, rather than as part of another type or a result";
     return switch (@typeInfo(T)) {
         .bool => null,
         .int => |i| if (i.bits > 64) unsupported ++ "; use an integer of up to 64 bits" else null,
         .float => |f| if (f.bits != 32 and f.bits != 64) unsupported ++ "; use f32 or f64" else null,
         .@"enum" => |e| if (problemIn(e.tag_type, direction, outer) != null) unsupported ++ "; use an enum with up to 64 bits" else null,
         // Go adds padding after a struct whose last field has no size.
-        .array => |a| if (a.sentinel_ptr != null or a.len == 0) unsupported else problemIn(a.child, direction, outer),
+        .array => |a| if (a.sentinel_ptr != null)
+            unsupported ++ "; use an array without a sentinel"
+        else if (a.len == 0)
+            unsupported ++ "; leave it out, or use an array of at least one element"
+        else
+            problemIn(a.child, direction, outer),
         .optional => |o| switch (@typeInfo(o.child)) {
-            .optional, .pointer => if (isSlice(o.child)) problemIn(o.child, direction, outer) else unsupported,
+            .optional => unsupported ++ "; use one ?",
+            .pointer => if (isSlice(o.child)) problemIn(o.child, direction, outer) else unsupported ++ in_value,
             else => problemIn(o.child, direction, outer),
         },
         .pointer => |p| blk: {
-            if (p.size != .slice or p.attrs.@"volatile" or p.attrs.@"allowzero") break :blk unsupported;
-            if (p.attrs.@"addrspace") |space| if (space != .generic) break :blk unsupported;
+            if (p.size != .slice) break :blk unsupported ++ in_value;
+            if (p.attrs.@"volatile" or p.attrs.@"allowzero") break :blk unsupported ++ "; use a slice without volatile or allowzero";
+            if (p.attrs.@"addrspace") |space| if (space != .generic) break :blk unsupported ++ "; use a slice in the generic address space";
             if (problemIn(p.child, direction, outer)) |reason| break :blk reason;
             if (direction == .read) {
                 if (p.sentinel()) |end| {
@@ -138,7 +148,8 @@ fn problemIn(comptime T: type, comptime direction: Direction, comptime outer: []
                         ", because Go's slices do not end with a sentinel. Take a slice without one, and make a copy that ends with one in Zig, such as with allocator.dupeSentinel";
                 }
                 if (p.attrs.@"align") |n| {
-                    if (n > @alignOf(p.child)) break :blk unsupported ++ ", because Go's slices do not have its alignment";
+                    if (n > @alignOf(p.child)) break :blk unsupported ++
+                        ", because Go's slices do not have its alignment. Take a slice without align, and copy it to aligned memory in Zig if it must be";
                 }
                 // Such as std.ArrayList, which also has how much memory there is
                 // after its slice. Go's copy of the slice does not have that,
@@ -156,18 +167,22 @@ fn problemIn(comptime T: type, comptime direction: Direction, comptime outer: []
                 else => unsupported ++ "; use a packed struct of 8, 16, 32 or 64 bits",
             };
             // Copying one would not be atomic, or let others see changes.
-            if (std.mem.startsWith(u8, @typeName(T), "atomic.Value(")) break :blk unsupported;
+            if (std.mem.startsWith(u8, @typeName(T), "atomic.Value(")) break :blk unsupported ++
+                ", because a copy of it would not be atomic; keep it in Zig's memory, such as in a global";
             if (s.is_tuple or s.field_names.len == 0) break :blk unsupported ++ "; use a struct with named fields";
             for (s.field_names, s.field_types, s.field_attrs) |name, F, attrs| {
-                if (attrs.@"comptime") break :blk @typeName(T) ++ "'s field " ++ name ++ " is comptime, which is not supported";
+                if (attrs.@"comptime") break :blk @typeName(T) ++ "'s field " ++ name ++ " is comptime, which is not supported; make it a constant declared in the struct";
                 if (problemIn(F, direction, outer ++ .{T})) |reason| break :blk @typeName(T) ++ "'s field " ++ name ++ ": " ++ reason;
             }
             break :blk null;
         },
         // Their names list every error.
-        .error_set => "an error is only supported as what a function fails with, as in !void",
-        .error_union => "an error union is only supported as a result, as in !void",
-        else => unsupported,
+        .error_set => "an error is only supported as what a function fails with; return it as one, as in !void",
+        .error_union => "an error union is only supported as a result; take the value without the error",
+        .vector => unsupported ++ "; use an array",
+        .void => unsupported ++ "; leave it out",
+        .noreturn => unsupported ++ "; return void, as a panic becomes a Go panic anyway",
+        else => unsupported ++ "; use one of the types that the README lists",
     };
 }
 
