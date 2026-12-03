@@ -26,107 +26,26 @@ type Error = zig.Error
 // Errors that the library's functions return. To check for one, use
 // errors.Is.
 const (
-	ErrAtFailAt         = Error("AtFailAt")
-	ErrEmptyMessage     = Error("EmptyMessage")
 	ErrInvalidCharacter = Error("InvalidCharacter")
 	ErrMissingSource    = Error("MissingSource")
-	ErrMissingTime      = Error("MissingTime")
-	ErrOutOfMemory      = Error("OutOfMemory")
 	ErrOverflow         = Error("Overflow")
 	ErrUnknownLevel     = Error("UnknownLevel")
 )
 
 // Entry is the struct streams.Entry.
 type Entry struct {
-	Level   uint8
 	Line    uint32
-	Message string
-	Seconds float64
+	Level   uint8
 	Source  string
-	Urgent  bool
-}
-
-// Row is the struct streams.Sum.Row.
-type Row struct {
-	N int64
-}
-
-// Everything is the struct streams.Everything.
-type Everything struct {
-	A    int8
-	B    uint64
-	C    uint8
-	D    int16
-	E    bool
-	F    uint16
-	G    float32
-	H    int
-	I    int32
-	J    string
-	K    uint
-	L    float64
-	M    uint8
-	N    uint32
-	Type int64
-}
-
-// CounterRow is the struct streams.Counter.Row.
-type CounterRow struct {
-	Odd   bool
-	N     uint64
-	Half  float32
-	Small int16
-}
-
-// TextsRow is the struct streams.Texts.Row.
-type TextsRow struct {
-	A string
-	I uint64
-	B string
-	C string
-}
-
-// zigoRawEverything is Everything as Zig writes it.
-type zigoRawEverything struct {
-	A    int8
-	B    uint64
-	C    uint8
-	D    int16
-	E    bool
-	F    uint16
-	G    float32
-	H    int
-	I    int32
-	J    zig.Text
-	K    uint
-	L    float64
-	M    uint8
-	N    uint32
-	Type int64
+	Message string
 }
 
 // zigoRawEntry is Entry as Zig writes it.
 type zigoRawEntry struct {
-	Level   uint8
 	Line    uint32
-	Message zig.Text
-	Seconds float64
+	Level   uint8
 	Source  zig.Text
-	Urgent  bool
-}
-
-// zigoRawTextsRow is TextsRow as Zig writes it.
-type zigoRawTextsRow struct {
-	A zig.Text
-	I uint64
-	B zig.Text
-	C zig.Text
-}
-
-// EchoSize calls the Zig function echo_size.
-func EchoSize() uint {
-	// Fast path: zigo proved it bounded.
-	return uint(zigoLib.Fast0(__zigo__.Fn_echo_size))
+	Message zig.Text
 }
 
 // ParserFree calls the Zig function parser_free.
@@ -137,139 +56,15 @@ func ParserFree(p unsafe.Pointer) {
 	runtime.KeepAlive(p)
 }
 
-// ParserNew returns a parser of a copy of text, or null if there is no memory.
-func ParserNew(text string, out unsafe.Pointer) bool {
+// Puts a parser of a copy of text in out. It returns false if there is no
+// memory.
+func ParserNew[T ~string | ~[]byte](text T, out unsafe.Pointer) bool {
 	// Regular path: on linux/amd64, it calls heap.SmpAllocator.free, which is
 	// unbounded: it loops.
-	zigoR := zigoLib.Call3(__zigo__.Fn_parser_new, zig.Ptr(unsafe.Pointer(unsafe.StringData(text))), uintptr(len(text)), zig.Ptr(out))
+	zigoR := zigoLib.Call3(__zigo__.Fn_parser_new, zig.Ptr(zig.TextData(text)), uintptr(len(text)), zig.Ptr(out))
 	runtime.KeepAlive(text)
 	runtime.KeepAlive(out)
 	return uint8(zigoR) != 0
-}
-
-// AddEntries passes each of rows to the Zig function add_entries, with
-// context, which must point to its first parameter's type. It calls Zig
-// once for up to 64 rows, so the function can get a row after rows has
-// moved on to later ones. It returns how many rows succeeded, and stops at
-// the first that fails. Any that rows has already returned after it are
-// not used.
-func AddEntries(context unsafe.Pointer, rows iter.Seq[Entry]) (int, error) {
-	in := zig.NewInput[Entry](zigoLib, __zigo__.Fn_zigo_each_add_entries, context, 64)
-	for row := range rows {
-		if !in.Add(row, len(row.Message)+len(row.Source)) {
-			break
-		}
-	}
-	return in.Done()
-}
-
-// AddNumbers passes each of rows to the Zig function add_numbers, with
-// context, which must point to its first parameter's type. It calls Zig
-// once for up to 64 rows, so the function can get a row after rows has
-// moved on to later ones. It returns how many rows succeeded, and stops at
-// the first that fails. Any that rows has already returned after it are
-// not used.
-func AddNumbers(context unsafe.Pointer, rows iter.Seq[Row]) (int, error) {
-	in := zig.NewInput[Row](zigoLib, __zigo__.Fn_zigo_each_add_numbers, context, 64)
-	for row := range rows {
-		if !in.Add(row, 0) {
-			break
-		}
-	}
-	return in.Done()
-}
-
-// AddSingly passes each of rows to the Zig function add_singly, with
-// context, which must point to its first parameter's type. It returns how
-// many rows succeeded, and stops at the first that fails. Any that rows
-// has already returned after it are not used.
-func AddSingly(context unsafe.Pointer, rows iter.Seq[Row]) (int, error) {
-	in := zig.NewInput[Row](zigoLib, __zigo__.Fn_zigo_each_add_singly, context, 1)
-	for row := range rows {
-		if !in.Add(row, 0) {
-			break
-		}
-	}
-	return in.Done()
-}
-
-// Put passes each of rows to the Zig function put, with context, which
-// must point to its first parameter's type. It calls Zig once for up to 3
-// rows, so the function can get a row after rows has moved on to later
-// ones.
-func Put(context unsafe.Pointer, rows iter.Seq[Everything]) {
-	in := zig.NewInput[Everything](zigoLib, __zigo__.Fn_zigo_each_put, context, 3)
-	for row := range rows {
-		if !in.Add(row, len(row.J)) {
-			break
-		}
-	}
-	in.Done()
-}
-
-// Count returns the rows of the Zig iterator streams.Counter at context.
-// It reads up to 64 at a time, so the iterator can be ahead of the loop.
-// Do not use one in two goroutines at once. After a loop stops early,
-// another loop over the same result continues with the next row, but a new
-// call can miss rows that were already read.
-func Count(context unsafe.Pointer) iter.Seq[CounterRow] {
-	s := zig.NewStream[CounterRow](zigoLib, __zigo__.Fn_zigo_stream_count, context, 64, 0)
-	return func(yield func(CounterRow) bool) {
-		for s.Next() {
-			if !yield(*s.Row()) {
-				return
-			}
-		}
-	}
-}
-
-// CountSingly returns the rows of the Zig iterator streams.Single at
-// context. Do not use one in two goroutines at once. After a loop stops
-// early, another loop over the same result continues with the next row,
-// but a new call can miss rows that were already read.
-func CountSingly(context unsafe.Pointer) iter.Seq[CounterRow] {
-	s := zig.NewStream[CounterRow](zigoLib, __zigo__.Fn_zigo_stream_count_singly, context, 1, 0)
-	return func(yield func(CounterRow) bool) {
-		for s.Next() {
-			if !yield(*s.Row()) {
-				return
-			}
-		}
-	}
-}
-
-// Echo returns the rows of the Zig iterator streams.Echo at context. It
-// reads up to 1000 at a time, so the iterator can be ahead of the loop. Do
-// not use one in two goroutines at once. After a loop stops early, another
-// loop over the same result continues with the next row, but a new call
-// can miss rows that were already read.
-func Echo(context unsafe.Pointer) iter.Seq[Everything] {
-	s := zig.NewStream[zigoRawEverything](zigoLib, __zigo__.Fn_zigo_stream_echo, context, 1000, 80)
-	return func(yield func(Everything) bool) {
-		for s.Next() {
-			r := s.Row()
-			row := Everything{
-				A:    r.A,
-				B:    r.B,
-				C:    r.C,
-				D:    r.D,
-				E:    r.E,
-				F:    r.F,
-				G:    r.G,
-				H:    r.H,
-				I:    r.I,
-				J:    s.Text(r.J),
-				K:    r.K,
-				L:    r.L,
-				M:    r.M,
-				N:    r.N,
-				Type: r.Type,
-			}
-			if !yield(row) {
-				return
-			}
-		}
-	}
 }
 
 // Parse returns the rows of the Zig iterator streams.Parser at context. It
@@ -279,17 +74,15 @@ func Echo(context unsafe.Pointer) iter.Seq[Everything] {
 // over the same result continues with the next row, but a new call can
 // miss rows that were already read.
 func Parse(context unsafe.Pointer) iter.Seq2[Entry, error] {
-	s := zig.NewStream[zigoRawEntry](zigoLib, __zigo__.Fn_zigo_stream_parse, context, 64, 48)
+	s := zig.NewStream[zigoRawEntry](zigoLib, __zigo__.Fn_zigo_stream_parse, context, 64, 40)
 	return func(yield func(Entry, error) bool) {
 		for s.Next() {
 			r := s.Row()
 			row := Entry{
-				Level:   r.Level,
 				Line:    r.Line,
-				Message: s.Text(r.Message),
-				Seconds: r.Seconds,
+				Level:   r.Level,
 				Source:  s.Text(r.Source),
-				Urgent:  r.Urgent,
+				Message: s.Text(r.Message),
 			}
 			if !yield(row, nil) {
 				return
@@ -297,33 +90,6 @@ func Parse(context unsafe.Pointer) iter.Seq2[Entry, error] {
 		}
 		if err := s.Err(); err != nil {
 			yield(Entry{}, err)
-		}
-	}
-}
-
-// Texts returns the rows of the Zig iterator streams.Texts at context. It
-// reads up to 64 at a time, so the iterator can be ahead of the loop. If
-// it fails, the last row is empty, and comes with the error. Do not use
-// one in two goroutines at once. After a loop stops early, another loop
-// over the same result continues with the next row, but a new call can
-// miss rows that were already read.
-func Texts(context unsafe.Pointer) iter.Seq2[TextsRow, error] {
-	s := zig.NewStream[zigoRawTextsRow](zigoLib, __zigo__.Fn_zigo_stream_texts, context, 64, 56)
-	return func(yield func(TextsRow, error) bool) {
-		for s.Next() {
-			r := s.Row()
-			row := TextsRow{
-				A: s.Text(r.A),
-				I: r.I,
-				B: s.Text(r.B),
-				C: s.Text(r.C),
-			}
-			if !yield(row, nil) {
-				return
-			}
-		}
-		if err := s.Err(); err != nil {
-			yield(TextsRow{}, err)
 		}
 	}
 }

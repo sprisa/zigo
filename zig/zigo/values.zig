@@ -131,8 +131,12 @@ fn problemIn(comptime T: type, comptime direction: Direction, comptime outer: []
             if (p.attrs.@"addrspace") |space| if (space != .generic) break :blk unsupported;
             if (problemIn(p.child, direction, outer)) |reason| break :blk reason;
             if (direction == .read) {
-                if (p.sentinel_ptr != null)
-                    break :blk unsupported ++ ", because Go's strings and slices do not end with a sentinel";
+                if (p.sentinel()) |end| {
+                    if (p.child == u8 and end == 0) break :blk unsupported ++
+                        ", because Go's strings and slices do not end with a 0. Take a []const u8, and make a copy that ends with one in Zig, such as with std.posix.toPosixPath or allocator.dupeSentinel";
+                    break :blk unsupported ++
+                        ", because Go's slices do not end with a sentinel. Take a slice without one, and make a copy that ends with one in Zig, such as with allocator.dupeSentinel";
+                }
                 if (p.attrs.@"align") |n| {
                     if (n > @alignOf(p.child)) break :blk unsupported ++ ", because Go's slices do not have its alignment";
                 }

@@ -73,9 +73,25 @@ func TestDisplayPath(t *testing.T) {
 	}
 }
 
-// TestExamplesUpToDate regenerates each example the way its go:generate
-// line does, and checks the committed files match, so generated code never
-// drifts from the generator.
+// libraryDirs returns the directories of the examples, the test libraries
+// and SQLite's library, each with a go:generate line, by their names, such
+// as examples/words, tests/basic and sqlite/lib.
+func libraryDirs(t *testing.T) []string {
+	t.Helper()
+	var dirs []string
+	for _, parent := range []string{"examples", "tests"} {
+		found, err := filepath.Glob(filepath.Join(parent, "*"))
+		if err != nil || len(found) == 0 {
+			t.Fatalf("nothing in %s: %v", parent, err)
+		}
+		dirs = append(dirs, found...)
+	}
+	return append(dirs, filepath.Join("sqlite", "lib"))
+}
+
+// TestExamplesUpToDate regenerates each example and test library the way its
+// go:generate line does, and checks the committed files match, so generated
+// code never drifts from the generator.
 func TestExamplesUpToDate(t *testing.T) {
 	if _, err := exec.LookPath("zig"); err != nil {
 		t.Skip("zig is not installed")
@@ -83,16 +99,12 @@ func TestExamplesUpToDate(t *testing.T) {
 	if testing.Short() {
 		t.Skip("builds Zig")
 	}
-	dirs, err := filepath.Glob(filepath.Join("examples", "*"))
-	if err != nil || len(dirs) == 0 {
-		t.Fatalf("no examples found: %v", err)
-	}
 	root, err := os.Getwd()
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, dir := range append(dirs, filepath.Join("sqlite", "lib")) {
-		name := strings.TrimPrefix(filepath.ToSlash(dir), "examples/")
+	for _, dir := range libraryDirs(t) {
+		name := filepath.ToSlash(dir)
 		t.Run(name, func(t *testing.T) {
 			args := generateArgs(t, dir)
 			c, err := parseArgs(args)
@@ -100,10 +112,10 @@ func TestExamplesUpToDate(t *testing.T) {
 				t.Fatal(err)
 			}
 			out := t.TempDir()
-			// Examples run zigo in their own directory, and sqlite/lib in
-			// this module's.
+			// Examples and test libraries run zigo in their own directory,
+			// and sqlite/lib in this module's.
 			base := "."
-			if strings.HasPrefix(dir, "examples") {
+			if !strings.HasPrefix(dir, "sqlite") {
 				base = dir
 			}
 			jobs := c.jobs
@@ -121,14 +133,14 @@ func TestExamplesUpToDate(t *testing.T) {
 					j.pkg = filepath.Base(real)
 				}
 				j.out = filepath.Join(out, rel)
-				if name != "modules" {
+				if name != "examples/modules" {
 					j.input = filepath.Join(base, j.input)
 					if j.add != "" {
 						j.add = filepath.Join(base, j.add)
 					}
 				}
 			}
-			if name == "modules" {
+			if name == "examples/modules" {
 				// zigo uses the current directory's build.zig.
 				t.Chdir(dir)
 			}
@@ -190,23 +202,27 @@ func TestExamplesUpToDate(t *testing.T) {
 // 1.5 times what it took when the budget was set, cold. A build over budget
 // fails TestExamplesUpToDate; raise the budget only on purpose.
 var peakMemoryBudget = map[string]int64{
-	"basic":       512 << 20, // 430 MiB cold, building compiler-rt
-	"streams":     512 << 20,
-	"threadlocal": 512 << 20,
-	"fastmode":    512 << 20,
-	"functions":   512 << 20,
-	"values":      512 << 20,
-	"xxh64":       512 << 20,
-	"io":          512 << 20,
-	"tasks":       512 << 20,
-	"shared":      512 << 20,
-	"words":       512 << 20,
-	"libc":        640 << 20,  // 430 MiB cold, building compiler-rt and libc
-	"modules":     2560 << 20, // 1.7 GiB cold on Linux, where Zig compiles its build system
-	"portable":    640 << 20,  // Also builds libc, with another layout
-	"byvalue":     2560 << 20, // 1.7 GiB cold on Linux, 400 MiB on macOS
-	"ghostty":     2 << 30,    // 1.2 GiB cold
-	"sqlite/lib":  2560 << 20, // 1.7 GiB cold on Linux, 1 GiB on macOS
+	"examples/ghostty":  2 << 30, // 1.2 GiB cold
+	"examples/hello":    512 << 20,
+	"examples/io":       512 << 20,
+	"examples/modules":  2560 << 20, // 1.7 GiB cold on Linux, where Zig compiles its build system
+	"examples/shared":   512 << 20,
+	"examples/streams":  512 << 20,
+	"examples/values":   512 << 20,
+	"examples/words":    512 << 20,
+	"examples/xxh64":    512 << 20,
+	"tests/basic":       512 << 20,  // 430 MiB cold, building compiler-rt
+	"tests/byvalue":     2560 << 20, // 1.7 GiB cold on Linux, 400 MiB on macOS
+	"tests/fastmode":    512 << 20,
+	"tests/functions":   512 << 20,
+	"tests/io":          512 << 20,
+	"tests/libc":        640 << 20, // 430 MiB cold, building compiler-rt and libc
+	"tests/portable":    640 << 20, // Also builds libc, with another layout
+	"tests/streams":     512 << 20,
+	"tests/tasks":       512 << 20,
+	"tests/threadlocal": 512 << 20,
+	"tests/values":      512 << 20,
+	"sqlite/lib":        2560 << 20, // 1.7 GiB cold on Linux, 1 GiB on macOS
 }
 
 // checkBudget checks the last build's peak memory against its budget, and on
@@ -232,12 +248,12 @@ func checkBudget(t *testing.T, example string, took time.Duration) {
 }
 
 // generateArgs returns the zigo arguments from a package's go:generate line.
-// Examples run zigo in their own directory. sqlite/lib is in another module,
-// so it runs zigo in this one's, and its paths start here.
+// Examples and test libraries run zigo in their own directory. sqlite/lib is
+// in another module, so it runs zigo in this one's, and its paths start here.
 func generateArgs(t *testing.T, dir string) []string {
 	t.Helper()
 	prefix := "//go:generate go run ../.. "
-	if !strings.HasPrefix(dir, "examples") {
+	if strings.HasPrefix(dir, "sqlite") {
 		prefix = "//go:generate go run -C ../.. . "
 	}
 	files, err := filepath.Glob(filepath.Join(dir, "*.go"))

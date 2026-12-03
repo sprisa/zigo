@@ -37,9 +37,9 @@ func Finish(state *State) uint64 {
 
 // Hash returns the hash of data, with a seed of zero. This is a fast call, which
 // holds up the garbage collector, so data must be short.
-func Hash(data string) uint64 {
+func Hash[T ~string | ~[]byte](data T) uint64 {
 	// Fast path, as configured: zigo did not prove it bounded.
-	zigoR := zigoLib.Fast2(__zigo__.Fn_hash, zig.Ptr(unsafe.Pointer(unsafe.StringData(data))), uintptr(len(data)))
+	zigoR := zigoLib.Fast2(__zigo__.Fn_hash, zig.Ptr(zig.TextData(data)), uintptr(len(data)))
 	runtime.KeepAlive(data)
 	return uint64(zigoR)
 }
@@ -52,9 +52,9 @@ func Reset(state *State, seed uint64) {
 }
 
 // Adds data to state, as a fast call, so data must be short.
-func Update(state *State, data string) {
+func Update[T ~string | ~[]byte](state *State, data T) {
 	// Fast path, as configured: zigo did not prove it bounded.
-	zigoLib.Fast3(__zigo__.Fn_update, zig.Ptr(unsafe.Pointer(state)), zig.Ptr(unsafe.Pointer(unsafe.StringData(data))), uintptr(len(data)))
+	zigoLib.Fast3(__zigo__.Fn_update, zig.Ptr(unsafe.Pointer(state)), zig.Ptr(zig.TextData(data)), uintptr(len(data)))
 	runtime.KeepAlive(state)
 	runtime.KeepAlive(data)
 }

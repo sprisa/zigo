@@ -34,7 +34,7 @@ func TestSharedAddress(t *testing.T) {
 // and no others are.
 func TestSkipped(t *testing.T) {
 	requireZigCompiler(t)
-	dir := filepath.Join("examples", "byvalue")
+	dir := filepath.Join("tests", "byvalue")
 	cmd, err := parseArgs(generateArgs(t, dir))
 	if err != nil {
 		t.Fatal(err)

@@ -8,7 +8,7 @@ import (
 )
 
 // TestFastModeGroundTruth checks the boundedness analysis against
-// examples/fastmode, whose function names state the truth. On every
+// tests/fastmode, whose function names state the truth. On every
 // platform, an unbounded_* function must never be judged bounded: that
 // would be a false positive, putting it on the fast path. A bounded_*
 // function must be proven bounded; maybe_* functions are known false
@@ -20,7 +20,7 @@ func TestFastModeGroundTruth(t *testing.T) {
 	if testing.Short() {
 		t.Skip("builds Zig")
 	}
-	dir := filepath.Join("examples", "fastmode")
+	dir := filepath.Join("tests", "fastmode")
 	cmd, err := parseArgs(generateArgs(t, dir))
 	if err != nil {
 		t.Fatal(err)
@@ -62,6 +62,6 @@ func TestFastModeGroundTruth(t *testing.T) {
 		}
 	}
 	if seen["unbounded"] < len(targets)*15 || seen["bounded"] < len(targets)*10 {
-		t.Errorf("examples/fastmode has %d unbounded and %d bounded cases across platforms; want more", seen["unbounded"], seen["bounded"])
+		t.Errorf("tests/fastmode has %d unbounded and %d bounded cases across platforms; want more", seen["unbounded"], seen["bounded"])
 	}
 }

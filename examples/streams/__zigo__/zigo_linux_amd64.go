@@ -16,32 +16,23 @@ var data string
 // Image is the Zig library for this platform.
 var Image = &zig.Image{
 	Data:         data,
-	RelocsAt:     46169,
-	ImportsAt:    46417,
-	SymbolsAt:    46418,
-	MemSize:      95880,
+	RelocsAt:     12742,
+	ImportsAt:    12858,
+	SymbolsAt:    12859,
+	MemSize:      58376,
 	AuxvOffset:   -1,
-	ThreadLocals: &zig.ThreadLocals{Start: 53664, FileSize: 0, MemSize: 4, Align: 4},
+	ThreadLocals: &zig.ThreadLocals{Start: 19264, FileSize: 0, MemSize: 4, Align: 4},
 	Segments: []zig.Segment{
-		{Start: 0, End: 6384, Data: 0, Size: 0, Writable: false, Executable: false},
-		{Start: 6384, End: 27640, Data: 0, Size: 19152, Writable: false, Executable: false},
-		{Start: 31744, End: 53663, Data: 19152, Size: 21919, Writable: false, Executable: true},
-		{Start: 57760, End: 95880, Data: 41071, Size: 5098, Writable: true, Executable: false},
+		{Start: 0, End: 3248, Data: 0, Size: 0, Writable: false, Executable: false},
+		{Start: 3248, End: 6728, Data: 0, Size: 2333, Writable: false, Executable: false},
+		{Start: 10832, End: 19263, Data: 2333, Size: 8431, Writable: false, Executable: true},
+		{Start: 23360, End: 58376, Data: 10764, Size: 1978, Writable: true, Executable: false},
 	},
 }
 
 // Offsets of the exported functions in the image.
 const (
-	Fn_echo_size                = 50496
-	Fn_parser_free              = 50512
-	Fn_parser_new               = 50608
-	Fn_zigo_each_add_entries    = 44208
-	Fn_zigo_each_add_numbers    = 34848
-	Fn_zigo_each_add_singly     = 34848
-	Fn_zigo_each_put            = 35360
-	Fn_zigo_stream_count        = 34656
-	Fn_zigo_stream_count_singly = 37248
-	Fn_zigo_stream_echo         = 35808
-	Fn_zigo_stream_parse        = 37776
-	Fn_zigo_stream_texts        = 36704
+	Fn_parser_free       = 16112
+	Fn_parser_new        = 18272
+	Fn_zigo_stream_parse = 13712
 )
