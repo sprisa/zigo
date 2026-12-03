@@ -151,23 +151,23 @@ func CheckedAdd(a, b uint64) (uint64, error) {
 //
 // Clone can return ErrFileNotFound, ErrInsideItself, ErrInvalidPath,
 // ErrPathAlreadyExists or ErrWrongType.
-func Clone(src, dst string) error {
+func Clone[TSrc, TDst ~string | ~[]byte](src TSrc, dst TDst) error {
 	if !zigoLib.Available() {
 		return zig.ErrUnsupported
 	}
 	// Regular path: on linux/amd64, it calls tree.clone, which is unbounded:
 	// it loops.
-	zigoR := zigoLib.Call4(__zigo__.Fn_clone, zig.Ptr(unsafe.Pointer(unsafe.StringData(src))), uintptr(len(src)), zig.Ptr(unsafe.Pointer(unsafe.StringData(dst))), uintptr(len(dst)))
+	zigoR := zigoLib.Call4(__zigo__.Fn_clone, zig.Ptr(zig.TextData(src)), uintptr(len(src)), zig.Ptr(zig.TextData(dst)), uintptr(len(dst)))
 	runtime.KeepAlive(src)
 	runtime.KeepAlive(dst)
 	return zig.ErrorNamed(zigoR)
 }
 
 // CountByte calls the Zig function countByte.
-func CountByte(text string, byte_ uint8) uint {
+func CountByte[T ~string | ~[]byte](text T, byte_ uint8) uint {
 	// Regular path: on linux/amd64, it calls functions.countByte, which is
 	// unbounded: it loops.
-	zigoR := zigoLib.Call3(__zigo__.Fn_countByte, zig.Ptr(unsafe.Pointer(unsafe.StringData(text))), uintptr(len(text)), uintptr(byte_))
+	zigoR := zigoLib.Call3(__zigo__.Fn_countByte, zig.Ptr(zig.TextData(text)), uintptr(len(text)), uintptr(byte_))
 	runtime.KeepAlive(text)
 	return uint(zigoR)
 }
@@ -268,10 +268,10 @@ func Half(n float64) (float32, error) {
 }
 
 // Hash calls the Zig function hash.
-func Hash(text string) uint64 {
+func Hash[T ~string | ~[]byte](text T) uint64 {
 	// Regular path: on linux/amd64, it calls functions.hash, which is
 	// unbounded: it loops.
-	zigoR := zigoLib.Call2(__zigo__.Fn_hash, zig.Ptr(unsafe.Pointer(unsafe.StringData(text))), uintptr(len(text)))
+	zigoR := zigoLib.Call2(__zigo__.Fn_hash, zig.Ptr(zig.TextData(text)), uintptr(len(text)))
 	runtime.KeepAlive(text)
 	return uint64(zigoR)
 }
@@ -284,9 +284,9 @@ func Increment(n *uint32) {
 }
 
 // Whether an empty string's pointer is one Zig allows.
-func IsEmpty(text string, values []uint32) bool {
+func IsEmpty[T ~string | ~[]byte](text T, values []uint32) bool {
 	// Fast path: zigo proved it bounded.
-	zigoR := zigoLib.Fast4(__zigo__.Fn_isEmpty, zig.Ptr(unsafe.Pointer(unsafe.StringData(text))), uintptr(len(text)), zig.Ptr(unsafe.Pointer(unsafe.SliceData(values))), uintptr(len(values)))
+	zigoR := zigoLib.Fast4(__zigo__.Fn_isEmpty, zig.Ptr(zig.TextData(text)), uintptr(len(text)), zig.Ptr(unsafe.Pointer(unsafe.SliceData(values))), uintptr(len(values)))
 	runtime.KeepAlive(text)
 	runtime.KeepAlive(values)
 	return uint8(zigoR) != 0
@@ -295,7 +295,7 @@ func IsEmpty(text string, values []uint32) bool {
 // Needs more registers than there are.
 //
 // Join can return ErrNoSpaceLeft.
-func Join(a, b, c, d string, out []byte) (uint, error) {
+func Join[TA, TB, TC, TD ~string | ~[]byte](a TA, b TB, c TC, d TD, out []byte) (uint, error) {
 	var zigoOut uint
 	if !zigoLib.Available() {
 		return zigoOut, zig.ErrUnsupported
@@ -318,13 +318,13 @@ func Join(a, b, c, d string, out []byte) (uint, error) {
 		a5    unsafe.Pointer
 		r     uint
 	}{
-		a0:    zig.Heap(unsafe.Pointer(unsafe.StringData(a))),
+		a0:    zig.Heap(zig.TextData(a)),
 		a0Len: uintptr(len(a)),
-		a1:    zig.Heap(unsafe.Pointer(unsafe.StringData(b))),
+		a1:    zig.Heap(zig.TextData(b)),
 		a1Len: uintptr(len(b)),
-		a2:    zig.Heap(unsafe.Pointer(unsafe.StringData(c))),
+		a2:    zig.Heap(zig.TextData(c)),
 		a2Len: uintptr(len(c)),
-		a3:    zig.Heap(unsafe.Pointer(unsafe.StringData(d))),
+		a3:    zig.Heap(zig.TextData(d)),
 		a3Len: uintptr(len(d)),
 		a4:    zig.Heap(unsafe.Pointer(unsafe.SliceData(out))),
 		a4Len: uintptr(len(out)),
@@ -498,7 +498,7 @@ func Small(n int8) (int8, error) {
 // Adds up the numbers in text, which are separated by commas.
 //
 // Sum can return ErrInvalidCharacter or ErrOverflow.
-func Sum(text string) (int64, error) {
+func Sum[T ~string | ~[]byte](text T) (int64, error) {
 	var zigoOut int64
 	if !zigoLib.Available() {
 		return zigoOut, zig.ErrUnsupported
@@ -511,7 +511,7 @@ func Sum(text string) (int64, error) {
 		a2 unsafe.Pointer
 		_  [3]uintptr
 	}{
-		a0: zig.Ptr(unsafe.Pointer(unsafe.StringData(text))),
+		a0: zig.Ptr(zig.TextData(text)),
 		a1: uintptr(len(text)),
 		a2: unsafe.Pointer(&zigoOut),
 	}

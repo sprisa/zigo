@@ -34,7 +34,7 @@ const (
 // copies the result into Go's memory.
 //
 // Greet can return ErrOutOfMemory.
-func Greet(name string) (string, error) {
+func Greet[T ~string | ~[]byte](name T) (string, error) {
 	var zigoOut string
 	if !zigoLib.Available() {
 		return zigoOut, zig.ErrUnsupported
@@ -50,7 +50,7 @@ func Greet(name string) (string, error) {
 		a3 uintptr
 		_  [2]uintptr
 	}{
-		a0: zig.Ptr(unsafe.Pointer(unsafe.StringData(name))),
+		a0: zig.Ptr(zig.TextData(name)),
 		a1: uintptr(len(name)),
 		a2: unsafe.Pointer(&zigoOut),
 		a3: zig.Ptr(zigoMemory.Pointer()),
@@ -65,7 +65,7 @@ func Greet(name string) (string, error) {
 // Adds up the numbers in text, which are separated by commas.
 //
 // Sum can return ErrInvalidCharacter or ErrOverflow.
-func Sum(text string) (int64, error) {
+func Sum[T ~string | ~[]byte](text T) (int64, error) {
 	var zigoOut int64
 	if !zigoLib.Available() {
 		return zigoOut, zig.ErrUnsupported
@@ -78,7 +78,7 @@ func Sum(text string) (int64, error) {
 		a2 unsafe.Pointer
 		_  [3]uintptr
 	}{
-		a0: zig.Ptr(unsafe.Pointer(unsafe.StringData(text))),
+		a0: zig.Ptr(zig.TextData(text)),
 		a1: uintptr(len(text)),
 		a2: unsafe.Pointer(&zigoOut),
 	}

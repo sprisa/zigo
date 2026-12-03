@@ -350,7 +350,7 @@ Since every library has its own types, what they have in common does not depend 
 | `u8` … `u64`, `i8` … `i64`, `usize`, `isize` | `uint8` … `uint64`, `int8` … `int64`, `uint`, `int` |
 | Other integers up to 64 bits, such as `u21` | The next larger one, such as `uint32` |
 | `bool`, `f32`, `f64` | `bool`, `float32`, `float64` |
-| `[]const u8` | `string` |
+| `[]const u8` | `string`. A parameter takes a `string` or a `[]byte`: see below. |
 | Other slices, such as `[]u8`, `[]const f64` or `[]const []const u8` | `[]byte`, `[]float64`, `[]string` |
 | `[4]u32` | `[4]uint32` |
 | `enum { red, green }` | `type Color uint8`, with constants such as `ColorRed`. An enum with a size, such as `enum(i16)`, has that. |
@@ -364,6 +364,20 @@ Since every library has its own types, what they have in common does not depend 
 | Other pointers, and C's other types | As for [exported functions](#exported-functions) |
 
 Structs can have any of these types in them except pointers and allocators, and can have themselves in their own slices.
+
+**A `[]const u8` parameter takes a `string` or a `[]byte`**, or a type based on either, without copying it. The Go function is generic, with a type parameter for each one, so that a call can mix them. It is `T` for one, and named after its parameter for several:
+
+```go
+func Hash[T ~string | ~[]byte](data T) uint64
+func Clone[TSrc, TDst ~string | ~[]byte](src TSrc, dst TDst) error
+```
+
+```go
+lib.Hash("abc")      // A string, as before
+lib.Hash(buf[:n])    // A []byte
+```
+
+Results, fields, slices of text such as `[]const []const u8`, and optional text such as `?[]const u8` stay as in the table. Go copies or converts those anyway. A `[]byte`'s bytes must not change during the call, including through another of its parameters, as Zig expects them not to. Bytes on a goroutine's stack move to the heap, as for any slice that Go passes. `[:0]const u8` is not supported, because Go's text does not end with a 0: take a `[]const u8`, and copy it in Zig, with `std.posix.toPosixPath` or `allocator.dupeSentinel`.
 
 Results are copied to Go's memory, so they are safe to keep, whatever Zig does next. Short strings in the same result share blocks of up to 4 KiB, which stay as long as any of their strings do. To keep only a few, use `strings.Clone`. Parameters are not copied unless their types are laid out differently in Zig. Either way, Zig must not change or keep them, other than as below. A slice that is not optional is never nil in a result, and null and empty are different.
 
@@ -520,7 +534,7 @@ These have the types that C's calling convention allows.
 | `*T`, `[*]T`, `?*T` for integer, bool or float `T` | `*T` |
 | Other pointers, such as `*anyopaque` | `unsafe.Pointer` |
 | C typedefs of any of these, such as `int64_t` | The same as the type itself |
-| `zigo.String` | `string`. Zig must not write to it. |
+| `zigo.String` | `string` or `[]byte`, as for a `pub fn`'s `[]const u8`. Zig must not write to it. |
 | `zigo.Slice(T)`, `zigo.Bytes` | `[]T`, `[]byte` |
 | `f32`, `f64` | `float32`, `float64` |
 | `extern struct` by value | A generated struct with the same fields. Pointers in it are `unsafe.Pointer`, and can point to Go memory. |

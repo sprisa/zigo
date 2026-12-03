@@ -36,7 +36,7 @@ type Span struct {
 }
 
 // Find returns where needle first is in text, if it is.
-func Find(text, needle string) (Span, bool) {
+func Find[TText, TNeedle ~string | ~[]byte](text TText, needle TNeedle) (Span, bool) {
 	var zigoOut Span
 	// Regular path: on linux/amd64, it calls second.find, which is unbounded:
 	// it loops.
@@ -48,9 +48,9 @@ func Find(text, needle string) (Span, bool) {
 		a4 unsafe.Pointer
 		_  [1]uintptr
 	}{
-		a0: zig.Ptr(unsafe.Pointer(unsafe.StringData(text))),
+		a0: zig.Ptr(zig.TextData(text)),
 		a1: uintptr(len(text)),
-		a2: zig.Ptr(unsafe.Pointer(unsafe.StringData(needle))),
+		a2: zig.Ptr(zig.TextData(needle)),
 		a3: uintptr(len(needle)),
 		a4: unsafe.Pointer(&zigoOut),
 	}
@@ -63,7 +63,7 @@ func Find(text, needle string) (Span, bool) {
 // Repeat repeats text n times.
 //
 // Repeat can return ErrOutOfMemory or ErrOverflow.
-func Repeat(text string, n uint) (string, error) {
+func Repeat[T ~string | ~[]byte](text T, n uint) (string, error) {
 	var zigoOut string
 	if !zigoLib.Available() {
 		return zigoOut, zig.ErrUnsupported
@@ -80,7 +80,7 @@ func Repeat(text string, n uint) (string, error) {
 		a4 uintptr
 		_  [1]uintptr
 	}{
-		a0: zig.Ptr(unsafe.Pointer(unsafe.StringData(text))),
+		a0: zig.Ptr(zig.TextData(text)),
 		a1: uintptr(len(text)),
 		a2: uintptr(n),
 		a3: unsafe.Pointer(&zigoOut),

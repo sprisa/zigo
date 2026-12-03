@@ -424,13 +424,19 @@ func wrapperSource(zigVersion, pkg, importPath, runtime, lib string, exports []e
 		if slices.ContainsFunc(exports, func(e export) bool { return e.adapter() == registerAdapter }) {
 			std = append(std, "math")
 		}
-		if slices.ContainsFunc(exports, func(e export) bool {
-			return e.rows == nil && !e.internal && (e.adapter() == blockAdapter || slices.ContainsFunc(e.goParams(), func(p goParam) bool {
-				return p.typ.kind == kindPointer || p.typ.kind == kindString || p.typ.kind == kindSlice
-			}))
-		}) {
-			std = append(std, "runtime", "unsafe")
-		} else if hasRows || slices.ContainsFunc(exports, export.hasOut) {
+		// Text is passed with zig.TextData, and other pointers with unsafe.
+		// Both are kept alive with runtime.KeepAlive.
+		passes := func(kinds ...kind) bool {
+			return slices.ContainsFunc(exports, func(e export) bool {
+				return e.rows == nil && !e.internal && (e.adapter() == blockAdapter || slices.ContainsFunc(e.goParams(), func(p goParam) bool {
+					return slices.Contains(kinds, p.typ.kind)
+				}))
+			})
+		}
+		if passes(kindPointer, kindString, kindSlice) {
+			std = append(std, "runtime")
+		}
+		if passes(kindPointer, kindSlice) || hasRows || slices.ContainsFunc(exports, export.hasOut) {
 			std = append(std, "unsafe")
 		}
 		decls := []ast.Decl{s.importDecl(std, []string{importPath + "/" + implDir, runtime})}
@@ -478,7 +484,7 @@ func wrapperSource(zigVersion, pkg, importPath, runtime, lib string, exports []e
 			if e.rows != nil {
 				decls = append(decls, s.rowWrapper(e, trim))
 			} else {
-				decls = append(decls, s.wrapper(e, trim, docs.functions[e.name], errs))
+				decls = append(decls, s.wrapper(e, trim, docs.functions[e.name], errs, taken))
 			}
 		}
 		return append(decls, s.copyFuncs(exports)...)
@@ -486,8 +492,8 @@ func wrapperSource(zigVersion, pkg, importPath, runtime, lib string, exports []e
 }
 
 // wrapper is the Go function calling export e, which has a comment in Zig,
-// or "". errs are the library's errors.
-func (s *source) wrapper(e export, trim, comment string, errs []libraryError) *ast.FuncDecl {
+// or "". errs are the library's errors, and taken has the package's names.
+func (s *source) wrapper(e export, trim, comment string, errs []libraryError, taken map[string]bool) *ast.FuncDecl {
 	goName := e.goName(trim)
 	lines := goComment(goName, nameFirst(comment, e.name, goName))
 	if e.function != nil {
@@ -520,10 +526,15 @@ func (s *source) wrapper(e export, trim, comment string, errs []libraryError) *a
 		args = append(args, ptr(x))
 	}
 	params := e.goParams()
-	for _, p := range params {
+	textTypes := textTypeParams(params, taken)
+	for i, p := range params {
 		n := p.goName
-		types = append(types, p.typ.name)
-		fn.Type.Params.List = append(fn.Type.Params.List, &ast.Field{Names: []*ast.Ident{ident(n)}, Type: typeExpr(p.typ.name)})
+		typ := p.typ.name
+		if name, ok := textTypes[i]; ok {
+			typ = name
+		}
+		types = append(types, typ)
+		fn.Type.Params.List = append(fn.Type.Params.List, &ast.Field{Names: []*ast.Ident{ident(n)}, Type: typeExpr(typ)})
 		switch p.mode {
 		case modeEnum:
 			values = append(values, callExpr(ident(p.valueParam.typ.scalar.name), ident(n)))
@@ -565,7 +576,7 @@ func (s *source) wrapper(e export, trim, comment string, errs []libraryError) *a
 			}
 			keep = append(keep, ident(n))
 		case kindString:
-			args = append(args, ptr(callExpr(selector("unsafe", "StringData"), ident(n))), callExpr(ident("uintptr"), callExpr(ident("len"), ident(n))))
+			args = append(args, callExpr(selector("zig", "Ptr"), callExpr(selector("zig", "TextData"), ident(n))), callExpr(ident("uintptr"), callExpr(ident("len"), ident(n))))
 			keep = append(keep, ident(n))
 		case kindSlice:
 			args = append(args, ptr(callExpr(selector("unsafe", "SliceData"), ident(n))), callExpr(ident("uintptr"), callExpr(ident("len"), ident(n))))
@@ -574,6 +585,9 @@ func (s *source) wrapper(e export, trim, comment string, errs []libraryError) *a
 	}
 	if e.function != nil {
 		fn.Type.Params.List = joinParams(fn.Type.Params.List, types)
+	}
+	if len(textTypes) > 0 {
+		fn.Type.TypeParams = textConstraint(params, textTypes)
 	}
 	canceled := e.usesIO() && e.function.canceled
 	if e.usesIO() {
@@ -915,4 +929,53 @@ func paramName(name string, i int) string {
 		n += "_"
 	}
 	return n
+}
+
+// textTypeParams returns the names of the type parameters for params that are
+// text, by their index: T for one, or T and the parameter's name for several,
+// such as TSrc and TDst. Each takes a string or a []byte, so that Go code can
+// pass either without copying it. The names avoid the package's names, the
+// parameters' and each other.
+func textTypeParams(params []goParam, taken map[string]bool) map[int]string {
+	var texts []int
+	for i, p := range params {
+		if p.isText() {
+			texts = append(texts, i)
+		}
+	}
+	names := map[int]string{}
+	used := map[string]bool{}
+	for _, i := range texts {
+		name := "T"
+		if len(texts) > 1 {
+			// Without the underscore that avoids a keyword or a Go name.
+			base := strings.TrimRight(params[i].goName, "_")
+			if base == "" {
+				base = "text"
+			}
+			name += strings.ToUpper(base[:1]) + base[1:]
+		}
+		for taken[name] || used[name] || slices.ContainsFunc(params, func(p goParam) bool { return p.goName == name }) {
+			name += "_"
+		}
+		used[name] = true
+		names[i] = name
+	}
+	return names
+}
+
+// textConstraint is the list of the type parameters for text.
+func textConstraint(params []goParam, names map[int]string) *ast.FieldList {
+	var idents []*ast.Ident
+	for i := range params {
+		if name, ok := names[i]; ok {
+			idents = append(idents, ident(name))
+		}
+	}
+	constraint := &ast.BinaryExpr{
+		X:  &ast.UnaryExpr{Op: token.TILDE, X: ident("string")},
+		Op: token.OR,
+		Y:  &ast.UnaryExpr{Op: token.TILDE, X: &ast.ArrayType{Elt: ident("byte")}},
+	}
+	return &ast.FieldList{List: []*ast.Field{{Names: idents, Type: constraint}}}
 }

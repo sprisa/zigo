@@ -71,7 +71,7 @@ func TestPrivateErrors(t *testing.T) {
 		{t1 + "pub fn f() ?_T { return null; }", nil, "The public function F uses the type t"},
 		{t1 + "pub const U = struct { t: []const _T };\npub fn f(u: U) usize { return u.t.len; }", nil,
 			"The field T of the public type U uses the type t"},
-		{"pub fn _unsafe(s: []const u8) usize { return s.len; }", nil,
+		{"pub fn _unsafe(s: []const u32) usize { return s.len; }", nil,
 			"zigo.go would declare unsafe, from the Zig function _unsafe, but it imports a package with that name"},
 		{"pub const _V = struct { s: []const u8 };\npub fn _f(arena: std.mem.Allocator) ![]const _V { return try arena.alloc(_V, 1); }", nil,
 			"the generated code has a variable called v, which would hide the type v, from the Zig type _V. Rename the type"},

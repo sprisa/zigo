@@ -45,6 +45,7 @@ const (
 	Fn_sleepInfallible         = 0
 	Fn_sleepOn                 = 0
 	Fn_sleepUntilPast          = 0
+	Fn_sumLater                = 0
 	Fn_sumOfSquares            = 0
 	Fn_swapCleanUpStep         = 0
 	Fn_taskProtection          = 0
