@@ -25,7 +25,10 @@ var digests = sync.Pool{New: func() any { return new(Digest) }}
 
 // Sum64 returns the hash of b, with a seed of zero.
 func Sum64(b []byte) uint64 {
-	return Sum64String(unsafe.String(unsafe.SliceData(b), len(b)))
+	if len(b) <= maxFast {
+		return Hash(b)
+	}
+	return sumLong(b)
 }
 
 // Sum64String returns the hash of s, with a seed of zero.
@@ -33,10 +36,16 @@ func Sum64String(s string) uint64 {
 	if len(s) <= maxFast {
 		return Hash(s)
 	}
+	return sumLong(s)
+}
+
+// sumLong is Sum64 and Sum64String for data longer than maxFast. Hash and
+// Update take either a string or a []byte, without copying it.
+func sumLong[T ~string | ~[]byte](data T) uint64 {
 	d := digests.Get().(*Digest)
 	defer digests.Put(d)
 	d.Reset()
-	d.WriteString(s)
+	write(d, data)
 	return d.Sum64()
 }
 
@@ -76,24 +85,29 @@ func (d *Digest) BlockSize() int { return len(d.state.Buffer) }
 
 // Write adds b to what d hashes. It always returns len(b) and nil.
 func (d *Digest) Write(b []byte) (int, error) {
-	return d.WriteString(unsafe.String(unsafe.SliceData(b), len(b)))
+	return write(d, b), nil
 }
 
 // WriteString adds s to what d hashes. It always returns len(s) and nil.
 func (d *Digest) WriteString(s string) (int, error) {
+	return write(d, s), nil
+}
+
+// write is Write and WriteString. It returns len(s).
+func write[T ~string | ~[]byte](d *Digest, s T) int {
 	n := len(s)
 	if used := d.state.Total % 32; int(used)+n < 32 {
 		// There is nothing to hash until there is a whole block.
 		copy(d.state.Buffer[used:], s)
 		d.state.Total += uint64(n)
-		return n, nil
+		return n
 	}
 	for len(s) > maxFast {
 		Update(&d.state, s[:maxFast])
 		s = s[maxFast:]
 	}
 	Update(&d.state, s)
-	return n, nil
+	return n
 }
 
 // Sum64 returns the hash of what was written so far.

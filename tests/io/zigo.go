@@ -324,7 +324,7 @@ func Now(ctx context.Context) int64 {
 // OpenFile returns null if there is no such file.
 //
 // If it is canceled because ctx ends, it returns ctx.Err().
-func OpenFile(ctx context.Context, path string) (bool, error) {
+func OpenFile[T ~string | ~[]byte](ctx context.Context, path T) (bool, error) {
 	if !zigoLib.Available() {
 		return false, zig.ErrUnsupported
 	}
@@ -332,7 +332,7 @@ func OpenFile(ctx context.Context, path string) (bool, error) {
 		return false, ctx.Err()
 	}
 	// Regular path: it has a std.Io, so it can wait.
-	zigoR := zigoLib.CallIO(ctx, __zigo__.Fn_openFile, zig.Ptr(unsafe.Pointer(unsafe.StringData(path))), uintptr(len(path)))
+	zigoR := zigoLib.CallIO(ctx, __zigo__.Fn_openFile, zig.Ptr(zig.TextData(path)), uintptr(len(path)))
 	runtime.KeepAlive(path)
 	return zigoR == 0, zig.CanceledBy(ctx, zig.ErrorNamed(zigoR))
 }
@@ -392,7 +392,7 @@ func RecancelAnyway(ctx context.Context) {
 //
 // Rename can return ErrCanceled, ErrNoAge or ErrOutOfMemory. If it is
 // canceled because ctx ends, it returns ctx.Err().
-func Rename(ctx context.Context, ctx_ string, person *Person, context uint64) ([]string, error) {
+func Rename[T ~string | ~[]byte](ctx context.Context, ctx_ T, person *Person, context uint64) ([]string, error) {
 	var zigoOut []string
 	if !zigoLib.Available() {
 		return zigoOut, zig.ErrUnsupported
@@ -404,7 +404,7 @@ func Rename(ctx context.Context, ctx_ string, person *Person, context uint64) ([
 	defer zigoMemory.Free()
 	zigoNewPerson := zig.CopyOf(person)
 	// Regular path: it has a std.Io, so it can wait.
-	zigoR := zigoLib.CallIO(ctx, __zigo__.Fn_rename, zig.Ptr(unsafe.Pointer(unsafe.StringData(ctx_))), uintptr(len(ctx_)), zig.Ptr(unsafe.Pointer(zigoNewPerson)), uintptr(context), zig.Ptr(unsafe.Pointer(&zigoOut)), zig.Ptr(zigoMemory.Pointer()))
+	zigoR := zigoLib.CallIO(ctx, __zigo__.Fn_rename, zig.Ptr(zig.TextData(ctx_)), uintptr(len(ctx_)), zig.Ptr(unsafe.Pointer(zigoNewPerson)), uintptr(context), zig.Ptr(unsafe.Pointer(&zigoOut)), zig.Ptr(zigoMemory.Pointer()))
 	zigoCopier := &zig.Copier{}
 	if person != nil {
 		zigoCopyPerson(zigoCopier, zigoNewPerson)
@@ -489,6 +489,25 @@ func SleepUntilPast(ctx context.Context, clock Clock) error {
 	}
 	// Regular path: it has a std.Io, so it can wait.
 	return zig.CanceledBy(ctx, zig.ErrorNamed(zigoLib.CallIO(ctx, __zigo__.Fn_sleepUntilPast, uintptr(clock))))
+}
+
+// Waits, and then adds up the bytes of text. Go's stack can move while it
+// waits, so text must not be on it.
+//
+// SumLater can return ErrCanceled. If it is canceled because ctx ends, it
+// returns ctx.Err().
+func SumLater[T ~string | ~[]byte](ctx context.Context, text T) (uint64, error) {
+	var zigoOut uint64
+	if !zigoLib.Available() {
+		return zigoOut, zig.ErrUnsupported
+	}
+	if ctx.Err() != nil {
+		return zigoOut, ctx.Err()
+	}
+	// Regular path: it has a std.Io, so it can wait.
+	zigoR := zigoLib.CallIO(ctx, __zigo__.Fn_sumLater, zig.Ptr(zig.TextData(text)), uintptr(len(text)), zig.Ptr(unsafe.Pointer(&zigoOut)))
+	runtime.KeepAlive(text)
+	return zigoOut, zig.CanceledBy(ctx, zig.ErrorNamed(zigoR))
 }
 
 // Adds the squares of the numbers up to n, with functions that can run at

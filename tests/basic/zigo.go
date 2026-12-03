@@ -46,18 +46,18 @@ func CheckedSqrt(x float64) float64 {
 }
 
 // Count occurrences of a byte in a string.
-func CountByte(s string, byte_ uint8) uint {
+func CountByte[T ~string | ~[]byte](s T, byte_ uint8) uint {
 	// Regular path: on linux/amd64, it loops.
-	zigoR := zigoLib.Call3(__zigo__.Fn_count_byte, zig.Ptr(unsafe.Pointer(unsafe.StringData(s))), uintptr(len(s)), uintptr(byte_))
+	zigoR := zigoLib.Call3(__zigo__.Fn_count_byte, zig.Ptr(zig.TextData(s)), uintptr(len(s)), uintptr(byte_))
 	runtime.KeepAlive(s)
 	return uint(zigoR)
 }
 
 // Count the entries below path, or return -errno.
-func CountEntries(path string) int64 {
+func CountEntries[T ~string | ~[]byte](path T) int64 {
 	// Regular path: on linux/amd64, it calls basic.countDir, which is
 	// unbounded: it makes a system call.
-	zigoR := zigoLib.Call2(__zigo__.Fn_count_entries, zig.Ptr(unsafe.Pointer(unsafe.StringData(path))), uintptr(len(path)))
+	zigoR := zigoLib.Call2(__zigo__.Fn_count_entries, zig.Ptr(zig.TextData(path)), uintptr(len(path)))
 	runtime.KeepAlive(path)
 	return int64(zigoR)
 }
@@ -181,9 +181,9 @@ func SumU32(values []uint32) uint64 {
 }
 
 // Six registers: three strings.
-func TotalLen(a string, b string, c string) uint {
+func TotalLen[TA, TB, TC ~string | ~[]byte](a TA, b TB, c TC) uint {
 	// Fast path: zigo proved it bounded.
-	zigoR := zigoLib.Fast6(__zigo__.Fn_total_len, zig.Ptr(unsafe.Pointer(unsafe.StringData(a))), uintptr(len(a)), zig.Ptr(unsafe.Pointer(unsafe.StringData(b))), uintptr(len(b)), zig.Ptr(unsafe.Pointer(unsafe.StringData(c))), uintptr(len(c)))
+	zigoR := zigoLib.Fast6(__zigo__.Fn_total_len, zig.Ptr(zig.TextData(a)), uintptr(len(a)), zig.Ptr(zig.TextData(b)), uintptr(len(b)), zig.Ptr(zig.TextData(c)), uintptr(len(c)))
 	runtime.KeepAlive(a)
 	runtime.KeepAlive(b)
 	runtime.KeepAlive(c)
