@@ -16,185 +16,185 @@ var data string
 // Image is the Zig library for this platform.
 var Image = &zig.Image{
 	Data:         data,
-	RelocsAt:     418021,
-	ImportsAt:    418345,
-	SymbolsAt:    419882,
+	RelocsAt:     418037,
+	ImportsAt:    418361,
+	SymbolsAt:    419898,
 	MemSize:      724048,
 	AuxvOffset:   -1,
 	ThreadLocals: &zig.ThreadLocals{Start: 461824, FileSize: 0, MemSize: 16, Align: 8, Vars: 461752, VarsCount: 3},
 	Segments: []zig.Segment{
 		{Start: 0, End: 5920, Data: 0, Size: 0, Writable: false, Executable: true},
-		{Start: 5920, End: 414576, Data: 0, Size: 408174, Writable: false, Executable: true},
-		{Start: 414576, End: 415064, Data: 408174, Size: 1, Writable: false, Executable: true},
-		{Start: 415064, End: 415552, Data: 408175, Size: 1, Writable: false, Executable: true},
-		{Start: 415552, End: 416128, Data: 408176, Size: 1, Writable: false, Executable: true},
-		{Start: 416128, End: 416704, Data: 408177, Size: 1, Writable: false, Executable: true},
-		{Start: 416704, End: 417752, Data: 408178, Size: 417, Writable: false, Executable: true},
-		{Start: 417752, End: 418392, Data: 408595, Size: 9, Writable: false, Executable: true},
-		{Start: 418392, End: 419024, Data: 408604, Size: 1, Writable: false, Executable: true},
-		{Start: 419024, End: 420040, Data: 408605, Size: 1, Writable: false, Executable: true},
-		{Start: 420040, End: 421056, Data: 408606, Size: 1, Writable: false, Executable: true},
-		{Start: 421056, End: 421560, Data: 408607, Size: 1, Writable: false, Executable: true},
-		{Start: 421560, End: 422832, Data: 408608, Size: 357, Writable: false, Executable: true},
-		{Start: 422832, End: 423720, Data: 408965, Size: 1, Writable: false, Executable: true},
-		{Start: 423720, End: 424608, Data: 408966, Size: 1, Writable: false, Executable: true},
-		{Start: 424608, End: 424928, Data: 408967, Size: 41, Writable: false, Executable: true},
-		{Start: 424928, End: 431256, Data: 409008, Size: 4900, Writable: false, Executable: true},
-		{Start: 434176, End: 434184, Data: 413908, Size: 0, Writable: false, Executable: false},
-		{Start: 438272, End: 439024, Data: 413908, Size: 0, Writable: true, Executable: false},
-		{Start: 439024, End: 459044, Data: 413908, Size: 3667, Writable: true, Executable: false},
-		{Start: 459044, End: 460864, Data: 417575, Size: 1, Writable: true, Executable: false},
-		{Start: 460864, End: 461419, Data: 417576, Size: 40, Writable: true, Executable: false},
-		{Start: 461419, End: 724048, Data: 417616, Size: 405, Writable: true, Executable: false},
+		{Start: 5920, End: 414592, Data: 0, Size: 408190, Writable: false, Executable: true},
+		{Start: 414592, End: 415080, Data: 408190, Size: 1, Writable: false, Executable: true},
+		{Start: 415080, End: 415568, Data: 408191, Size: 1, Writable: false, Executable: true},
+		{Start: 415568, End: 416144, Data: 408192, Size: 1, Writable: false, Executable: true},
+		{Start: 416144, End: 416720, Data: 408193, Size: 1, Writable: false, Executable: true},
+		{Start: 416720, End: 417768, Data: 408194, Size: 417, Writable: false, Executable: true},
+		{Start: 417768, End: 418408, Data: 408611, Size: 9, Writable: false, Executable: true},
+		{Start: 418408, End: 419040, Data: 408620, Size: 1, Writable: false, Executable: true},
+		{Start: 419040, End: 420056, Data: 408621, Size: 1, Writable: false, Executable: true},
+		{Start: 420056, End: 421072, Data: 408622, Size: 1, Writable: false, Executable: true},
+		{Start: 421072, End: 421576, Data: 408623, Size: 1, Writable: false, Executable: true},
+		{Start: 421576, End: 422848, Data: 408624, Size: 357, Writable: false, Executable: true},
+		{Start: 422848, End: 423736, Data: 408981, Size: 1, Writable: false, Executable: true},
+		{Start: 423736, End: 424624, Data: 408982, Size: 1, Writable: false, Executable: true},
+		{Start: 424624, End: 424944, Data: 408983, Size: 41, Writable: false, Executable: true},
+		{Start: 424944, End: 431272, Data: 409024, Size: 4900, Writable: false, Executable: true},
+		{Start: 434176, End: 434184, Data: 413924, Size: 0, Writable: false, Executable: false},
+		{Start: 438272, End: 439024, Data: 413924, Size: 0, Writable: true, Executable: false},
+		{Start: 439024, End: 459044, Data: 413924, Size: 3667, Writable: true, Executable: false},
+		{Start: 459044, End: 460864, Data: 417591, Size: 1, Writable: true, Executable: false},
+		{Start: 460864, End: 461419, Data: 417592, Size: 40, Writable: true, Executable: false},
+		{Start: 461419, End: 724048, Data: 417632, Size: 405, Writable: true, Executable: false},
 	},
 }
 
 // Offsets of the exported functions in the image.
 const (
-	Fn_c_double          = 391200
-	Fn_c_echo_Big        = 391232
-	Fn_c_echo_Bytes12    = 391312
-	Fn_c_echo_Bytes3     = 391360
-	Fn_c_echo_D1         = 391424
-	Fn_c_echo_D2         = 391472
-	Fn_c_echo_D3         = 391520
-	Fn_c_echo_D4         = 391616
-	Fn_c_echo_DI         = 391712
-	Fn_c_echo_Deep       = 391760
-	Fn_c_echo_F1         = 391872
-	Fn_c_echo_F2         = 391920
-	Fn_c_echo_F3         = 391968
-	Fn_c_echo_F4         = 392016
-	Fn_c_echo_F5         = 392064
-	Fn_c_echo_FD         = 392176
-	Fn_c_echo_FI         = 392224
-	Fn_c_echo_Floats     = 392272
-	Fn_c_echo_I1         = 392320
-	Fn_c_echo_I2         = 392352
-	Fn_c_echo_I3         = 392400
-	Fn_c_echo_ID         = 392496
-	Fn_c_echo_IFF        = 392544
-	Fn_c_echo_Large      = 392592
-	Fn_c_echo_Matrix     = 392688
-	Fn_c_echo_Mixed      = 392736
-	Fn_c_echo_Nested     = 392832
-	Fn_c_echo_Number     = 392880
-	Fn_c_echo_Shorts5    = 392928
-	Fn_c_echo_Tagged     = 392976
-	Fn_c_float           = 393024
-	Fn_c_late_Big        = 393056
-	Fn_c_late_Bytes12    = 393296
-	Fn_c_late_Bytes3     = 393520
-	Fn_c_late_D1         = 393744
-	Fn_c_late_D2         = 393920
-	Fn_c_late_D3         = 394128
-	Fn_c_late_D4         = 394384
-	Fn_c_late_DI         = 394688
-	Fn_c_late_Deep       = 394896
-	Fn_c_late_F1         = 395232
-	Fn_c_late_F2         = 395408
-	Fn_c_late_F3         = 395584
-	Fn_c_late_F4         = 395792
-	Fn_c_late_F5         = 396016
-	Fn_c_late_FD         = 396272
-	Fn_c_late_FI         = 396480
-	Fn_c_late_Floats     = 396656
-	Fn_c_late_I1         = 396832
-	Fn_c_late_I2         = 397008
-	Fn_c_late_I3         = 397216
-	Fn_c_late_ID         = 397472
-	Fn_c_late_IFF        = 397680
-	Fn_c_late_Large      = 397888
-	Fn_c_late_Matrix     = 398144
-	Fn_c_late_Mixed      = 398368
-	Fn_c_late_Nested     = 398624
-	Fn_c_late_Number     = 398848
-	Fn_c_late_Shorts5    = 399024
-	Fn_c_late_Tagged     = 399248
-	Fn_c_less            = 399456
-	Fn_c_many            = 399488
-	Fn_c_many_stores     = 399568
-	Fn_c_mix             = 399632
-	Fn_c_negative        = 399680
-	Fn_c_skip            = 399712
-	Fn_c_store           = 399760
-	Fn_c_sum             = 399792
-	Fn_zig_echo_Bytes12  = 407040
-	Fn_zig_echo_Bytes3   = 406976
-	Fn_zig_echo_D1       = 406928
-	Fn_zig_echo_D2       = 406880
-	Fn_zig_echo_D3       = 406784
-	Fn_zig_echo_DI       = 406736
-	Fn_zig_echo_F1       = 406688
-	Fn_zig_echo_F2       = 406640
-	Fn_zig_echo_F3       = 406592
-	Fn_zig_echo_F4       = 406544
-	Fn_zig_echo_FD       = 406496
-	Fn_zig_echo_FI       = 406448
-	Fn_zig_echo_Floats   = 406400
-	Fn_zig_echo_I1       = 406368
-	Fn_zig_echo_I2       = 406320
-	Fn_zig_echo_ID       = 406272
-	Fn_zig_echo_IFF      = 406224
-	Fn_zig_echo_Matrix   = 406176
-	Fn_zig_echo_Nested   = 406128
-	Fn_zig_echo_Number   = 406080
-	Fn_zig_echo_Shorts5  = 406032
-	Fn_zig_echo_Tagged   = 405984
-	Fn_zig_flags         = 405952
+	Fn_c_double          = 391216
+	Fn_c_echo_Big        = 391248
+	Fn_c_echo_Bytes12    = 391328
+	Fn_c_echo_Bytes3     = 391376
+	Fn_c_echo_D1         = 391440
+	Fn_c_echo_D2         = 391488
+	Fn_c_echo_D3         = 391536
+	Fn_c_echo_D4         = 391632
+	Fn_c_echo_DI         = 391728
+	Fn_c_echo_Deep       = 391776
+	Fn_c_echo_F1         = 391888
+	Fn_c_echo_F2         = 391936
+	Fn_c_echo_F3         = 391984
+	Fn_c_echo_F4         = 392032
+	Fn_c_echo_F5         = 392080
+	Fn_c_echo_FD         = 392192
+	Fn_c_echo_FI         = 392240
+	Fn_c_echo_Floats     = 392288
+	Fn_c_echo_I1         = 392336
+	Fn_c_echo_I2         = 392368
+	Fn_c_echo_I3         = 392416
+	Fn_c_echo_ID         = 392512
+	Fn_c_echo_IFF        = 392560
+	Fn_c_echo_Large      = 392608
+	Fn_c_echo_Matrix     = 392704
+	Fn_c_echo_Mixed      = 392752
+	Fn_c_echo_Nested     = 392848
+	Fn_c_echo_Number     = 392896
+	Fn_c_echo_Shorts5    = 392944
+	Fn_c_echo_Tagged     = 392992
+	Fn_c_float           = 393040
+	Fn_c_late_Big        = 393072
+	Fn_c_late_Bytes12    = 393312
+	Fn_c_late_Bytes3     = 393536
+	Fn_c_late_D1         = 393760
+	Fn_c_late_D2         = 393936
+	Fn_c_late_D3         = 394144
+	Fn_c_late_D4         = 394400
+	Fn_c_late_DI         = 394704
+	Fn_c_late_Deep       = 394912
+	Fn_c_late_F1         = 395248
+	Fn_c_late_F2         = 395424
+	Fn_c_late_F3         = 395600
+	Fn_c_late_F4         = 395808
+	Fn_c_late_F5         = 396032
+	Fn_c_late_FD         = 396288
+	Fn_c_late_FI         = 396496
+	Fn_c_late_Floats     = 396672
+	Fn_c_late_I1         = 396848
+	Fn_c_late_I2         = 397024
+	Fn_c_late_I3         = 397232
+	Fn_c_late_ID         = 397488
+	Fn_c_late_IFF        = 397696
+	Fn_c_late_Large      = 397904
+	Fn_c_late_Matrix     = 398160
+	Fn_c_late_Mixed      = 398384
+	Fn_c_late_Nested     = 398640
+	Fn_c_late_Number     = 398864
+	Fn_c_late_Shorts5    = 399040
+	Fn_c_late_Tagged     = 399264
+	Fn_c_less            = 399472
+	Fn_c_many            = 399504
+	Fn_c_many_stores     = 399584
+	Fn_c_mix             = 399648
+	Fn_c_negative        = 399696
+	Fn_c_skip            = 399728
+	Fn_c_store           = 399776
+	Fn_c_sum             = 399808
+	Fn_zig_echo_Bytes12  = 407056
+	Fn_zig_echo_Bytes3   = 406992
+	Fn_zig_echo_D1       = 406944
+	Fn_zig_echo_D2       = 406896
+	Fn_zig_echo_D3       = 406800
+	Fn_zig_echo_DI       = 406752
+	Fn_zig_echo_F1       = 406704
+	Fn_zig_echo_F2       = 406656
+	Fn_zig_echo_F3       = 406608
+	Fn_zig_echo_F4       = 406560
+	Fn_zig_echo_FD       = 406512
+	Fn_zig_echo_FI       = 406464
+	Fn_zig_echo_Floats   = 406416
+	Fn_zig_echo_I1       = 406384
+	Fn_zig_echo_I2       = 406336
+	Fn_zig_echo_ID       = 406288
+	Fn_zig_echo_IFF      = 406240
+	Fn_zig_echo_Matrix   = 406192
+	Fn_zig_echo_Nested   = 406144
+	Fn_zig_echo_Number   = 406096
+	Fn_zig_echo_Shorts5  = 406048
+	Fn_zig_echo_Tagged   = 406000
+	Fn_zig_flags         = 405968
 	Fn_zig_flags_only    = 379664
-	Fn_zig_late_Bytes12  = 405744
-	Fn_zig_late_Bytes3   = 405520
-	Fn_zig_late_D1       = 405344
-	Fn_zig_late_D2       = 405136
-	Fn_zig_late_D3       = 404880
-	Fn_zig_late_DI       = 404672
-	Fn_zig_late_F1       = 404496
-	Fn_zig_late_F2       = 404320
-	Fn_zig_late_F3       = 404112
-	Fn_zig_late_F4       = 403904
-	Fn_zig_late_FD       = 403696
-	Fn_zig_late_FI       = 403520
-	Fn_zig_late_Floats   = 403344
-	Fn_zig_late_I1       = 403168
-	Fn_zig_late_I2       = 402960
-	Fn_zig_late_ID       = 402752
-	Fn_zig_late_IFF      = 402544
-	Fn_zig_late_Matrix   = 402336
-	Fn_zig_late_Nested   = 402128
-	Fn_zig_late_Number   = 401952
-	Fn_zig_late_Shorts5  = 401744
-	Fn_zig_late_Tagged   = 401536
-	Fn_zig_store_Big     = 401456
-	Fn_zig_store_Bytes12 = 401408
-	Fn_zig_store_Bytes3  = 401344
-	Fn_zig_store_D1      = 401296
-	Fn_zig_store_D2      = 401248
-	Fn_zig_store_D3      = 401184
-	Fn_zig_store_D4      = 401088
-	Fn_zig_store_DI      = 401040
-	Fn_zig_store_Deep    = 400928
-	Fn_zig_store_F1      = 400880
-	Fn_zig_store_F2      = 400832
-	Fn_zig_store_F3      = 400784
-	Fn_zig_store_F4      = 400736
-	Fn_zig_store_F5      = 400672
-	Fn_zig_store_FD      = 400624
-	Fn_zig_store_FI      = 400576
-	Fn_zig_store_Floats  = 400528
-	Fn_zig_store_I1      = 400496
-	Fn_zig_store_I2      = 400448
-	Fn_zig_store_I3      = 400384
-	Fn_zig_store_ID      = 400336
-	Fn_zig_store_IFF     = 400288
-	Fn_zig_store_Large   = 400224
-	Fn_zig_store_Matrix  = 400176
-	Fn_zig_store_Mixed   = 400112
-	Fn_zig_store_Nested  = 400064
-	Fn_zig_store_Number  = 400016
-	Fn_zig_store_Shorts5 = 399968
-	Fn_zig_store_Tagged  = 399920
-	Fn_zig_sum           = 399872
+	Fn_zig_late_Bytes12  = 405760
+	Fn_zig_late_Bytes3   = 405536
+	Fn_zig_late_D1       = 405360
+	Fn_zig_late_D2       = 405152
+	Fn_zig_late_D3       = 404896
+	Fn_zig_late_DI       = 404688
+	Fn_zig_late_F1       = 404512
+	Fn_zig_late_F2       = 404336
+	Fn_zig_late_F3       = 404128
+	Fn_zig_late_F4       = 403920
+	Fn_zig_late_FD       = 403712
+	Fn_zig_late_FI       = 403536
+	Fn_zig_late_Floats   = 403360
+	Fn_zig_late_I1       = 403184
+	Fn_zig_late_I2       = 402976
+	Fn_zig_late_ID       = 402768
+	Fn_zig_late_IFF      = 402560
+	Fn_zig_late_Matrix   = 402352
+	Fn_zig_late_Nested   = 402144
+	Fn_zig_late_Number   = 401968
+	Fn_zig_late_Shorts5  = 401760
+	Fn_zig_late_Tagged   = 401552
+	Fn_zig_store_Big     = 401472
+	Fn_zig_store_Bytes12 = 401424
+	Fn_zig_store_Bytes3  = 401360
+	Fn_zig_store_D1      = 401312
+	Fn_zig_store_D2      = 401264
+	Fn_zig_store_D3      = 401200
+	Fn_zig_store_D4      = 401104
+	Fn_zig_store_DI      = 401056
+	Fn_zig_store_Deep    = 400944
+	Fn_zig_store_F1      = 400896
+	Fn_zig_store_F2      = 400848
+	Fn_zig_store_F3      = 400800
+	Fn_zig_store_F4      = 400752
+	Fn_zig_store_F5      = 400688
+	Fn_zig_store_FD      = 400640
+	Fn_zig_store_FI      = 400592
+	Fn_zig_store_Floats  = 400544
+	Fn_zig_store_I1      = 400512
+	Fn_zig_store_I2      = 400464
+	Fn_zig_store_I3      = 400400
+	Fn_zig_store_ID      = 400352
+	Fn_zig_store_IFF     = 400304
+	Fn_zig_store_Large   = 400240
+	Fn_zig_store_Matrix  = 400192
+	Fn_zig_store_Mixed   = 400128
+	Fn_zig_store_Nested  = 400080
+	Fn_zig_store_Number  = 400032
+	Fn_zig_store_Shorts5 = 399984
+	Fn_zig_store_Tagged  = 399936
+	Fn_zig_sum           = 399888
 )
 
 // Whether this platform uses the fast path, for functions that only some do.
