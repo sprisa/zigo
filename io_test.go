@@ -48,9 +48,9 @@ pub fn returned(io: Io) Io { return io; }
 		"func Any(ctx context.Context) (uint32, error) {\n\tvar zigoOut uint32\n\tif !zigoLib.Available() {\n\t\treturn zigoOut, zig.ErrUnsupported\n\t}\n\tif ctx.Err()",
 		"func NoIo() error {\n\tif !zigoLib.Available() {\n\t\treturn zig.ErrUnsupported\n\t}\n\t// Fast",
 		"func Many(ctx context.Context, a, b, c, d, e, f, g, h, i, j, k, l uint64) uint64 {",
-		"//   - optional: parameter 1: std.Io is only supported as a parameter of its own\n",
-		"'s field io: std.Io is only supported as a parameter of its own\n",
-		"//   - returned: result: std.Io is only supported as a parameter of its own\n",
+		"//   - optional: parameter 1: std.Io is only supported as a parameter of its own; take it as one, rather than as part of another type or a result\n",
+		"'s field io: std.Io is only supported as a parameter of its own; take it as one",
+		"//   - returned: result: std.Io is only supported as a parameter of its own; take it as one",
 	} {
 		if !strings.Contains(code, want) {
 			t.Errorf("the generated code lacks:\n%s", want)

@@ -48,6 +48,7 @@ func TestSkipped(t *testing.T) {
 		"skip_aligned":       "aligned to 16 bytes, rather than 8",
 		"skip_aligned_field": "aligned to 16 bytes",
 		"skip_bits":          "its field a is a bit-field",
+		"skip_int128":        "integer type __int128 of 16 bytes is not supported; use an integer of 8, 16, 32 or 64 bits",
 		"skip_long_double":   "long double of 16 bytes",
 		"skip_packed":        "its field b is at byte 1, rather than 4",
 		// Only amd64's build shows this one.
@@ -64,6 +65,7 @@ func TestSkipped(t *testing.T) {
 		if reason, ok := want[s.name]; !ok || !strings.Contains(s.reason, reason) {
 			t.Errorf("%s was skipped because: %s\nwant %q", s.name, s.reason, reason)
 		}
+		checkSuggestion(t, s.name, s.reason)
 		delete(want, s.name)
 	}
 	for name := range want {

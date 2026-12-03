@@ -129,6 +129,7 @@ float skip_vector_struct(VectorStruct v) { return v.v[0]; }
 int64_t skip_aligned_field(AlignedField v) { return v.a; }
 long double skip_long_double(long double v) { return v; }
 int skip_va_list(__builtin_va_list v) { return __builtin_va_arg(v, int); }
+int skip_int128(__int128 v) { return (int)v; }
 // Its struct is different on each platform.
 #ifdef __aarch64__
 typedef struct { int32_t a, b; } Platform;

@@ -3,11 +3,11 @@
 // zigo skipped these exported functions, whose signatures it does not
 // support yet:
 //
-//   - append: parameter 2 is a *array_list.Aligned(u8,null), which could keep memory from its allocator, but zigo frees that after the call
+//   - append: parameter 2 is a *array_list.Aligned(u8,null), which could keep memory from its allocator, but zigo frees that after the call; use an allocator of its own for what must last, such as std.heap.smp_allocator
 //   - change: parameter 1: []values.Inner is not supported, because Go would not see changes to it; make it const
-//   - echoEverything: parameter 1: values.Everything's field u: ?*const void is not supported
-//   - keep: parameter 2 is a *anyopaque, which could keep memory from its allocator, but zigo frees that after the call
-//   - openWith: its result is a *values.Handle, which could keep memory from its allocator, but zigo frees that after the call
+//   - echoEverything: parameter 1: values.Everything's field u: ?*const void is not supported in a struct, slice or result; take it as a parameter of its own, or use a slice or an index
+//   - keep: parameter 2 is a *anyopaque, which could keep memory from its allocator, but zigo frees that after the call; use an allocator of its own for what must last, such as std.heap.smp_allocator
+//   - openWith: its result is a *values.Handle, which could keep memory from its allocator, but zigo frees that after the call; use an allocator of its own for what must last, such as std.heap.smp_allocator
 
 package values
 
