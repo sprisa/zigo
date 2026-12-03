@@ -49,17 +49,17 @@ type Counts struct {
 }
 
 // bestMode returns the mode that counts what text has most of.
-func bestMode(text string) mode {
+func bestMode[T ~string | ~[]byte](text T) mode {
 	// Regular path: on linux/amd64, it calls words._bestMode, which is
 	// unbounded: it calls mem.countScalar__func_17, which is unbounded: it
 	// loops.
-	zigoR := zigoLib.Call2(__zigo__.Fn__bestMode, zig.Ptr(unsafe.Pointer(unsafe.StringData(text))), uintptr(len(text)))
+	zigoR := zigoLib.Call2(__zigo__.Fn__bestMode, zig.Ptr(zig.TextData(text)), uintptr(len(text)))
 	runtime.KeepAlive(text)
 	return mode(zigoR)
 }
 
 // count counts the words in text, or its lines.
-func count(text string, options_ options) Counts {
+func count[T ~string | ~[]byte](text T, options_ options) Counts {
 	var zigoOut Counts
 	// Regular path: on linux/amd64, it calls words._count, which is unbounded:
 	// it loops.
@@ -70,7 +70,7 @@ func count(text string, options_ options) Counts {
 		a3 unsafe.Pointer
 		_  [2]uintptr
 	}{
-		a0: zig.Ptr(unsafe.Pointer(unsafe.StringData(text))),
+		a0: zig.Ptr(zig.TextData(text)),
 		a1: uintptr(len(text)),
 		a2: zig.Ptr(unsafe.Pointer(&options_)),
 		a3: unsafe.Pointer(&zigoOut),

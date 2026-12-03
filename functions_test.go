@@ -102,13 +102,15 @@ func TestFunctionProblems(t *testing.T) {
 		{"wide", "(_: u128) void {}", "u128 is not supported; use an integer of up to 64 bits"},
 		{"half", "(_: f16) void {}", "f16 is not supported; use f32 or f64"},
 		{"wideEnum", "(_: enum(u65) { a }) void {}", "use an enum with up to 64 bits"},
-		{"sentinel", "(_: [:0]const u8) void {}", "do not end with a sentinel"},
+		{"sentinel", "(_: [:0]const u8) void {}", "do not end with a 0. Take a []const u8"},
 		{"aligned", "(_: []align(16) const u8) void {}", "do not have its alignment"},
 		{"volatileSlice", "(_: []volatile u8) void {}", "[]volatile u8 is not supported"},
 		{"mutable", "(_: [][]const u8) void {}", "[][]const u8 is not supported, because Go would not see changes to it"},
 		{"mutableEnums", "(_: []enum { a, b }) void {}", "because Go would not see changes to it"},
 		{"pointers", "(_: []const *u8) void {}", "*u8 is not supported"},
-		{"sentinels", "(_: []const [:0]const u8) void {}", "do not end with a sentinel"},
+		{"sentinels", "(_: []const [:0]const u8) void {}", "do not end with a 0"},
+		{"otherSentinel", "(_: [:1]const u16) void {}", "do not end with a sentinel. Take a slice without one"},
+		{"zeroSentinel", "(_: [:0]const u32) void {}", "do not end with a sentinel. Take a slice without one"},
 		{"optionalPointers", "(_: []const ?*u8) void {}", "?*u8 is not supported"},
 		{"optionalOptional", "(_: ??u8) void {}", "??u8 is not supported"},
 		{"optionalError", "() ?error{A} { return null; }", "result: an error is only supported"},
@@ -244,7 +246,7 @@ pub export fn exported(n: u8) u8 { return n; }
 		}
 	}
 	want := []string{
-		"AllocValues(arg0 string, arg1 []byte, arg2 *uint32, arg3 unsafe.Pointer, arg4 *AllocValuesArg4) ([]string, error)",
+		"AllocValues[T ~string | ~[]byte](arg0 T, arg1 []byte, arg2 *uint32, arg3 unsafe.Pointer, arg4 *AllocValuesArg4) ([]string, error)",
 		"Anonymous(arg0 AnonymousArg0)",
 		"Exported(n uint8) uint8",
 		"IntoSame(p *IntoSameP) uintptr",
@@ -306,7 +308,7 @@ export fn shared_export(s: Shared) void { _ = s; }
 			"ErrStruct_ = " + c.errorType + `("Struct")`,
 			"type ErrStruct struct {",
 			"func UseStruct(v ErrStruct) (ErrStruct, error) {",
-			"func PanicNow(error, err, errors, zigoR_, zigoArgs_ uint8, func_ float32, type_ uint64, aB string) (uint64, error) {",
+			"func PanicNow[T ~string | ~[]byte](error, err, errors, zigoR_, zigoArgs_ uint8, func_ float32, type_ uint64, aB T) (uint64, error) {",
 			"ErrLinux = ", "ErrDarwin = ", "ErrPanic = ", "Err1 = ", "ErrI = ",
 			"// PlatformErrors calls the Zig function platformErrors. It can return // ErrDarwin or ErrLinux. func",
 			"// Any calls the Zig function any. func Any() error {",
@@ -314,7 +316,7 @@ export fn shared_export(s: Shared) void { _ = s; }
 			"// One calls the Zig function one. It can return ErrOne. func",
 			"// Same calls the Zig function same. It can return ErrOne. func",
 			"func PointerTo(n *uint32) (uintptr, error) {",
-			"func Text(s string, b []byte) (uint, error) {",
+			"func Text[T ~string | ~[]byte](s T, b []byte) (uint, error) {",
 			"type Phase uint8",
 			"PhaseWaiting Phase = 0", "Phase1 Phase = 2", "PhaseDone_ Phase = 3", "PhaseDone__ Phase = 4",
 			"type PhaseDone struct", "type NestedPhase int8", "NestedPhaseWaiting NestedPhase = -1",
@@ -382,7 +384,7 @@ pub fn lib_loop(count: u32) u32 {
 			continue
 		}
 		code := vetLibrary(t, dir)
-		for _, want := range []string{"func First(path string) error {", "func Loop(count uint32) uint32 {", "zigoLib.Fast1(__zigo__.Fn_lib_loop"} {
+		for _, want := range []string{"func First[T ~string | ~[]byte](path T) error {", "func Loop(count uint32) uint32 {", "zigoLib.Fast1(__zigo__.Fn_lib_loop"} {
 			if !strings.Contains(code, want) {
 				t.Errorf("%+v: the generated code lacks %q", o, want)
 			}

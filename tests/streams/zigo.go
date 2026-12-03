@@ -138,10 +138,10 @@ func ParserFree(p unsafe.Pointer) {
 }
 
 // ParserNew returns a parser of a copy of text, or null if there is no memory.
-func ParserNew(text string, out unsafe.Pointer) bool {
+func ParserNew[T ~string | ~[]byte](text T, out unsafe.Pointer) bool {
 	// Regular path: on linux/amd64, it calls heap.SmpAllocator.free, which is
 	// unbounded: it loops.
-	zigoR := zigoLib.Call3(__zigo__.Fn_parser_new, zig.Ptr(unsafe.Pointer(unsafe.StringData(text))), uintptr(len(text)), zig.Ptr(out))
+	zigoR := zigoLib.Call3(__zigo__.Fn_parser_new, zig.Ptr(zig.TextData(text)), uintptr(len(text)), zig.Ptr(out))
 	runtime.KeepAlive(text)
 	runtime.KeepAlive(out)
 	return uint8(zigoR) != 0

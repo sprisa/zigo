@@ -304,6 +304,15 @@ pub fn recancelAnyway(io: Io) void {
     io.recancel();
 }
 
+/// Waits, and then adds up the bytes of text. Go's stack can move while it
+/// waits, so text must not be on it.
+pub fn sumLater(io: Io, text: []const u8) Cancelable!u64 {
+    try io.sleep(.fromMicroseconds(100), .awake);
+    var sum: u64 = 0;
+    for (text) |c| sum += c;
+    return sum;
+}
+
 // What zigo does not support.
 
 /// Returns null if there is no such file.

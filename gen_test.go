@@ -50,8 +50,8 @@ func TestWrapperSourceLayout(t *testing.T) {
 	text := string(src)
 	for _, want := range []string{
 		"// AFast calls the Zig function a_fast.\nfunc AFast(x uint64) uint64 {\n\t// Fast path: zigo proved it bounded.\n\treturn uint64(zigoLib.Fast1(",
-		"// BRegular calls the Zig function b_regular.\nfunc BRegular(s string) {\n\t// Regular path: on amd64,",
-		"func CSome(s string) uint64 {\n\t// Fast path where zigo proved it bounded, and regular path elsewhere: on\n\t// darwin/amd64, it repeats a string instruction, a loop.\n\tif __zigo__.Fast_c_some {\n\t\tzigoR := zigoLib.Fast2(",
+		"// BRegular calls the Zig function b_regular.\nfunc BRegular[T ~string | ~[]byte](s T) {\n\t// Regular path: on amd64,",
+		"func CSome[T ~string | ~[]byte](s T) uint64 {\n\t// Fast path where zigo proved it bounded, and regular path elsewhere: on\n\t// darwin/amd64, it repeats a string instruction, a loop.\n\tif __zigo__.Fast_c_some {\n\t\tzigoR := zigoLib.Fast2(",
 		"func DSome() {\n\t// Fast path where zigo proved it bounded, and regular path elsewhere: on\n\t// darwin/amd64, it loops.\n\tif __zigo__.Fast_d_some {\n\t\tzigoLib.Fast0(__zigo__.Fn_d_some)\n\t\treturn\n\t}\n\tzigoLib.Call0(__zigo__.Fn_d_some)\n}",
 	} {
 		if !strings.Contains(text, want) {
