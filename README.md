@@ -625,6 +625,7 @@ Memory use is close to cgo's. Zig's stacks are not part of Go's heap, so they do
 | [modules](examples/modules) | A library that imports modules from its `build.zig`, and a panic in one |
 | [portable](examples/portable) | Larger stacks, and libraries with different runtimes in one program |
 | [byvalue](examples/byvalue) | Floats, structs and unions by value, and many parameters, in C and Zig |
+| [xxh64](examples/xxh64) | XXH64 in Zig, with the API of [cespare/xxhash](https://github.com/cespare/xxhash), which uses Go assembly, and which its [bench](examples/xxh64/bench) module compares it with. On an Apple M4 Max, `Sum64` takes about the same time for 16 KiB or more, and up to 5% longer for 4 KiB. Each call costs more, so smaller data takes longer: 44 ns instead of 38 ns for 1 KiB, and 8.6 ns instead of 2.0 ns for 4 bytes. Small `Digest` hashes make several calls, so they take up to about four times as long. While another goroutine hashes 256 MiB, a garbage collection takes 0.15 ms instead of 47 ms on macOS, and 2–3 ms instead of 49–57 ms on Linux in Docker, as hashing is split into short calls. |
 | [ghostty](examples/ghostty) | libghostty-vt, an existing Zig project built with its own `build.zig`, with all 209 of its C API functions, and a stream of a screen's cells from an added Zig file. [readme/main.go](examples/ghostty/readme/main.go) is go-libghostty's README example with only the import changed, and a test builds it with `CGO_ENABLED=0`, checks the binary is static, and runs it. |
 
 ## Development
