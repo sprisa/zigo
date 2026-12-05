@@ -480,15 +480,16 @@ func (o *generated) generate(runtime string) error {
 		if err != nil {
 			return fmt.Errorf("%s: %w", t, err)
 		}
-		at := tableOffsets{relocs: len(img.data)}
+		data, segments := img.fileData()
+		at := tableOffsets{relocs: len(data)}
 		at.imports = at.relocs + len(relocs)
 		at.symbols = at.imports + len(imports)
-		src, err := platformSource(env.version, runtime, name, t, img, img.exports, exports, at)
+		src, err := platformSource(env.version, runtime, name, t, img, segments, img.exports, exports, at)
 		if err != nil {
 			return fmt.Errorf("formatting generated code: %w", err)
 		}
 		o.impl["zigo_"+t.file()+".go"] = src
-		o.impl[dataFile(t)] = slices.Concat(img.data, relocs, imports, symbols)
+		o.impl[dataFile(t)] = slices.Concat(data, relocs, imports, symbols)
 	}
 	var err error
 	if o.impl["zigo_other.go"], err = otherSource(env.version, runtime, name, builtTargets(images), exports); err != nil {

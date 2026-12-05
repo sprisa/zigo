@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"cmp"
 	"debug/dwarf"
 	"debug/elf"
@@ -133,6 +134,7 @@ func readImage(path, srcDir, zigLibDir string, exports []string, signatures bool
 	if err := img.readRelocations(f); err != nil {
 		return nil, err
 	}
+	img.clearTables(f)
 	if err := img.readSymbols(f, exports); err != nil {
 		return nil, err
 	}
@@ -210,6 +212,70 @@ func (img *image) clearHeaders(f *elf.File) error {
 		clear(data)
 	}
 	return nil
+}
+
+// clearTables zeroes the tables that only a dynamic loader or an unwinder
+// reads, so that the image's file leaves them out: relocations, which zigo
+// has its own table of, symbols and notes, and the tables for unwinding, as
+// Zig panics walk frame pointers. macOS's are left out in addMachoSegment.
+func (img *image) clearTables(f *elf.File) {
+	for _, s := range f.Sections {
+		if s.Flags&elf.SHF_ALLOC == 0 || !unusedTable(s) {
+			continue
+		}
+		if data, ok := img.dataAt(s.Addr, s.Size); ok {
+			clear(data)
+		}
+	}
+}
+
+func unusedTable(s *elf.Section) bool {
+	switch s.Type {
+	case elf.SHT_RELA, elf.SHT_DYNSYM, elf.SHT_STRTAB, elf.SHT_HASH, elf.SHT_GNU_HASH, elf.SHT_NOTE,
+		elf.SHT_GNU_VERSYM, elf.SHT_GNU_VERDEF, elf.SHT_GNU_VERNEED:
+		return true
+	}
+	return s.Name == ".eh_frame" || s.Name == ".eh_frame_hdr"
+}
+
+// minZeroRun is the shortest run of zeros that an image's file leaves out.
+// Each one adds a segment to the generated Go file.
+const minZeroRun = 256
+
+// fileData returns the image's file, without its tables, and the segments
+// for it. It leaves out runs of zeros, as the loader starts with zeroed
+// memory: a segment with one is in parts, which have its permissions.
+func (img *image) fileData() ([]byte, []segment) {
+	var data []byte
+	var segments []segment
+	for _, s := range img.segments {
+		b := bytes.TrimRight(img.data[s.data:][:s.size], "\x00")
+		start := 0 // Of the part, in b.
+		add := func(size int, end uint64) {
+			segments = append(segments, segment{
+				start: s.start + uint64(start), end: end,
+				data: uint32(len(data)), size: uint32(size),
+				writable: s.writable, executable: s.executable,
+			})
+			data = append(data, b[start:][:size]...)
+		}
+		for i := 0; i < len(b); i++ {
+			if b[i] != 0 {
+				continue
+			}
+			j := i
+			for b[j] == 0 {
+				j++
+			}
+			if j-i >= minZeroRun {
+				add(i-start, s.start+uint64(j))
+				start = j
+			}
+			i = j
+		}
+		add(len(b)-start, s.end)
+	}
+	return data, segments
 }
 
 // dataAt returns the file-backed bytes of the image at addr, size n.

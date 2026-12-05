@@ -245,9 +245,10 @@ func setPos(e ast.Expr, pos token.Pos) {
 }
 
 // platformSource is the Go file for one platform's image, whose exports have
-// its addresses. all has what every platform has in common. at is where the
-// tables start in its data file. runtime is the runtime's import path.
-func platformSource(zigVersion, runtime, lib string, t target, img *image, exports, all []export, at tableOffsets) ([]byte, error) {
+// its addresses. segments are for its data file, and at is where the tables
+// start in it. all has what every platform has in common. runtime is the
+// runtime's import path.
+func platformSource(zigVersion, runtime, lib string, t target, img *image, segments []segment, exports, all []export, at tableOffsets) ([]byte, error) {
 	s := newSource()
 	s.header(zigVersion, lib)
 	s.comment("go:build " + t.goos + " && " + t.goarch)
@@ -299,7 +300,7 @@ func platformSource(zigVersion, runtime, lib string, t target, img *image, expor
 		}
 		segKey := s.field("Segments", nil)
 		var segs []ast.Expr
-		for _, seg := range img.segments {
+		for _, seg := range segments {
 			segs = append(segs, &ast.CompositeLit{Elts: []ast.Expr{
 				&ast.KeyValueExpr{Key: ident("Start"), Value: intLit(seg.start)},
 				&ast.KeyValueExpr{Key: ident("End"), Value: intLit(seg.end)},
