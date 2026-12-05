@@ -191,7 +191,7 @@ export fn zig_error() void {}
 // The description of each stream is for zigo only, so it is not in the image.
 func TestRowSchemaNotInImage(t *testing.T) {
 	requireZigCompiler(t)
-	lib, err := buildLibrary(filepath.Join("examples", "streams", "streams.zig"), options{optimize: "ReleaseSafe"}, false)
+	lib, err := buildLibrary(filepath.Join("tests", "streams", "streams.zig"), options{optimize: "ReleaseSafe"}, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -212,7 +212,7 @@ func TestAddErrors(t *testing.T) {
 		t.Errorf("-add with a .zig file: %v", err)
 	}
 	o := options{optimize: "ReleaseSafe", add: filepath.Join(t.TempDir(), "missing.zig")}
-	if _, err := buildLibrary(filepath.Join("examples", "byvalue"), o, false); err == nil || !strings.Contains(err.Error(), "-add: ") {
+	if _, err := buildLibrary(filepath.Join("tests", "byvalue"), o, false); err == nil || !strings.Contains(err.Error(), "-add: ") {
 		t.Errorf("-add with a missing file: %v", err)
 	}
 }

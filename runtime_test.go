@@ -111,14 +111,11 @@ func TestRuntimeFiles(t *testing.T) {
 	}
 }
 
-// Every example's generated code, and SQLite's, depends on nothing but the
-// standard library and itself, so that it works in any module.
+// The generated code of every example and test library, and SQLite's,
+// depends on nothing but the standard library and itself, so that it works in
+// any module.
 func TestGeneratedCodeIsSelfContained(t *testing.T) {
-	dirs, err := filepath.Glob(filepath.Join("examples", "*"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, dir := range append(dirs, filepath.Join("sqlite", "lib")) {
+	for _, dir := range libraryDirs(t) {
 		for _, goos := range []string{"linux", "darwin"} {
 			cmd := exec.Command("go", "list", "-deps", "-f", "{{if not .Standard}}{{.ImportPath}}{{end}}", "./...")
 			cmd.Dir = dir

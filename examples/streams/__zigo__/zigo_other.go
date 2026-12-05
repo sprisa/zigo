@@ -11,16 +11,7 @@ import "github.com/sprisa/zigo/examples/streams/__zigo__/zig"
 var Image *zig.Image
 
 const (
-	Fn_echo_size                = 0
-	Fn_parser_free              = 0
-	Fn_parser_new               = 0
-	Fn_zigo_each_add_entries    = 0
-	Fn_zigo_each_add_numbers    = 0
-	Fn_zigo_each_add_singly     = 0
-	Fn_zigo_each_put            = 0
-	Fn_zigo_stream_count        = 0
-	Fn_zigo_stream_count_singly = 0
-	Fn_zigo_stream_echo         = 0
-	Fn_zigo_stream_parse        = 0
-	Fn_zigo_stream_texts        = 0
+	Fn_parser_free       = 0
+	Fn_parser_new        = 0
+	Fn_zigo_stream_parse = 0
 )

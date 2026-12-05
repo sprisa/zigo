@@ -187,7 +187,7 @@ func TestDarwinReproducible(t *testing.T) {
 			t.Fatal(err)
 		}
 		t.Setenv("TMPDIR", dir)
-		lib, err := buildLibrary(filepath.Join("examples", "threadlocal", "threadlocal.zig"), options{optimize: "ReleaseSafe"}, false)
+		lib, err := buildLibrary(filepath.Join("tests", "threadlocal", "threadlocal.zig"), options{optimize: "ReleaseSafe"}, false)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -292,7 +292,7 @@ func TestDarwinUnsafeFunctions(t *testing.T) {
 // them from loading. Other variables that large are an error.
 func TestDarwinSignalStack(t *testing.T) {
 	requireZigCompiler(t)
-	dir := filepath.Join("examples", "byvalue")
+	dir := filepath.Join("tests", "byvalue")
 	cmd, err := parseArgs(generateArgs(t, dir))
 	if err != nil {
 		t.Fatal(err)

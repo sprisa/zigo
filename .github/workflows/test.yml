@@ -37,9 +37,10 @@ jobs:
           version: 0.17.1
       - name: Vet
         run: go vet ./... && cd sqlite && go vet ./...
-      # Includes regenerating the examples, comparing them with the committed
-      # files, and checking each build's peak memory against its budget. The
-      # job summary lists each example's build time and peak memory.
+      # Includes regenerating the examples and test libraries, comparing them
+      # with the committed files, and checking each build's peak memory
+      # against its budget. The job summary lists each one's build time and
+      # peak memory.
       - name: Test without cgo
         run: |
           printf '| Example | Arch | Build time | Peak memory |\n| --- | --- | --- | --- |\n' >> "$GITHUB_STEP_SUMMARY"
@@ -48,7 +49,7 @@ jobs:
       # Under cgo, zigo blocks signals around calls into libraries with
       # threadlocal variables: a different path from the run above.
       - name: Test with the race detector
-        run: go test -race -count=1 ./zig/... ./examples/...
+        run: go test -race -count=1 ./zig/... ./examples/... ./tests/...
       # Libraries' copies of the runtime leave out what they do not use.
       - name: Test each version of the runtime
         run: |
@@ -87,13 +88,14 @@ jobs:
           go-version-file: go.mod
       - name: Vet
         run: go vet ./... && cd sqlite && go vet ./...
-      # -short leaves out building the examples again, which Linux checks.
+      # -short leaves out building the examples and test libraries again,
+      # which Linux checks.
       - name: Test without cgo
         run: CGO_ENABLED=0 go test -short -count=1 ./... && cd sqlite && CGO_ENABLED=0 go test -count=1 ./...
       - name: Test with the race detector
-        run: go test -race -count=1 ./zig/... ./examples/... && cd sqlite && go test -race -count=1 ./...
+        run: go test -race -count=1 ./zig/... ./examples/... ./tests/... && cd sqlite && go test -race -count=1 ./...
       - name: Test amd64 with Rosetta
         run: |
           softwareupdate --install-rosetta --agree-to-license || true
-          GOARCH=amd64 CGO_ENABLED=0 go test -short -count=1 ./zig/... ./examples/...
+          GOARCH=amd64 CGO_ENABLED=0 go test -short -count=1 ./zig/... ./examples/... ./tests/...
           cd sqlite && GOARCH=amd64 CGO_ENABLED=0 go test -count=1 ./...
