@@ -208,3 +208,7 @@ fn resumeGo(info: *const PanicInfo) noreturn {
     }
     unreachable;
 }
+
+/// Makes a file's pub functions callable from Go. The root module that zigo
+/// generates uses it, so libraries do not need to.
+pub const exportFunctions = @import("zigo/functions.zig").exportFunctions;

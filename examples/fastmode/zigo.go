@@ -51,7 +51,8 @@ func BoundedCallChain(x uint64) uint64 {
 	return uint64(zigoLib.Fast1(__zigo__.Fn_bounded_call_chain, uintptr(x)))
 }
 
-// BoundedFoldedRecursion calls the Zig function bounded_folded_recursion.
+// Recursive in Zig, but LLVM turns it into the closed form n(n+1)/2 + 1:
+// the analysis judges the machine code, which is bounded.
 func BoundedFoldedRecursion(n uint64) uint64 {
 	// Fast path: zigo proved it bounded.
 	return uint64(zigoLib.Fast1(__zigo__.Fn_bounded_folded_recursion, uintptr(n)))
@@ -65,13 +66,13 @@ func BoundedGetter(p unsafe.Pointer) uint64 {
 	return uint64(zigoR)
 }
 
-// BoundedIndexChecked calls the Zig function bounded_index_checked.
+// Panics, through a bounds check, for index >= 4.
 func BoundedIndexChecked(index uint) uint8 {
 	// Fast path: zigo proved it bounded.
 	return uint8(zigoLib.Fast1(__zigo__.Fn_bounded_index_checked, uintptr(index)))
 }
 
-// BoundedNestedSwitch calls the Zig function bounded_nested_switch.
+// The second switch's cases are only reached through the first's.
 func BoundedNestedSwitch(x uint32, y uint64, p *uint64) uint64 {
 	// Fast path: zigo proved it bounded.
 	zigoR := zigoLib.Fast3(__zigo__.Fn_bounded_nested_switch, uintptr(x), uintptr(y), zig.Ptr(unsafe.Pointer(p)))
@@ -79,7 +80,7 @@ func BoundedNestedSwitch(x uint32, y uint64, p *uint64) uint64 {
 	return uint64(zigoR)
 }
 
-// BoundedOverflowChecked calls the Zig function bounded_overflow_checked.
+// Panics, through an overflow check, if a + b overflows.
 func BoundedOverflowChecked(a uint64, b uint64) uint64 {
 	// Fast path: zigo proved it bounded.
 	return uint64(zigoLib.Fast2(__zigo__.Fn_bounded_overflow_checked, uintptr(a), uintptr(b)))
@@ -122,7 +123,7 @@ func BoundedUnrolled(x uint64) uint64 {
 	return uint64(zigoLib.Fast1(__zigo__.Fn_bounded_unrolled, uintptr(x)))
 }
 
-// BoundedUnwrap calls the Zig function bounded_unwrap.
+// Panics, through a null check, for null.
 func BoundedUnwrap(p *uint64) uint64 {
 	// Fast path: zigo proved it bounded.
 	zigoR := zigoLib.Fast1(__zigo__.Fn_bounded_unwrap, zig.Ptr(unsafe.Pointer(p)))
@@ -201,13 +202,14 @@ func UnboundedFunctionTable(i uint, x uint64) uint64 {
 	return uint64(zigoLib.Call2(__zigo__.Fn_unbounded_function_table, uintptr(i), uintptr(x)))
 }
 
-// UnboundedFutexLock calls the Zig function unbounded_futex_lock.
+// A lock that waits in the kernel, through the futex system call, like
+// std.Io.Mutex, or macOS's version of it.
 func UnboundedFutexLock() uint64 {
 	// Regular path: on linux/amd64, it makes a system call.
 	return uint64(zigoLib.Call0(__zigo__.Fn_unbounded_futex_lock))
 }
 
-// UnboundedInterpreter calls the Zig function unbounded_interpreter.
+// An interpreter: a switch in a loop.
 func UnboundedInterpreter(program []byte) uint64 {
 	// Regular path: on linux/amd64, it loops.
 	zigoR := zigoLib.Call2(__zigo__.Fn_unbounded_interpreter, zig.Ptr(unsafe.Pointer(unsafe.SliceData(program))), uintptr(len(program)))
@@ -240,7 +242,7 @@ func UnboundedMutualRecursion(n uint64) bool {
 	return uint8(zigoLib.Call1(__zigo__.Fn_unbounded_mutual_recursion, uintptr(n))) != 0
 }
 
-// UnboundedNoreturnLoop calls the Zig function unbounded_noreturn_loop.
+// Never call with spin set: it loops forever.
 func UnboundedNoreturnLoop(spin bool) uint64 {
 	// Regular path: on linux/amd64, it calls fastmode.spinForever, which is
 	// unbounded: it loops.
@@ -253,7 +255,8 @@ func UnboundedPageAllocator(size uint) uint64 {
 	return uint64(zigoLib.Call1(__zigo__.Fn_unbounded_page_allocator, uintptr(size)))
 }
 
-// UnboundedRecursion calls the Zig function unbounded_recursion.
+// Runs as long as the list: recursion, or a loop if the compiler turns it
+// into one.
 func UnboundedRecursion(head unsafe.Pointer) uint64 {
 	// Regular path: on linux/amd64, it calls fastmode.listSum, which is
 	// unbounded: it loops.
@@ -276,7 +279,8 @@ func UnboundedSpinUntil(p *uint64) uint64 {
 	return uint64(zigoR)
 }
 
-// UnboundedStateMachine calls the Zig function unbounded_state_machine.
+// A state machine whose cases jump to each other, each through a jump table
+// of its own.
 func UnboundedStateMachine(program *uint8) uint64 {
 	// Regular path: on linux/amd64, it jumps through a register or memory.
 	zigoR := zigoLib.Call1(__zigo__.Fn_unbounded_state_machine, zig.Ptr(unsafe.Pointer(program)))
@@ -300,7 +304,7 @@ func UnboundedSumSlice(values []uint32) uint64 {
 	return uint64(zigoR)
 }
 
-// UnboundedSwitchCase calls the Zig function unbounded_switch_case.
+// Only the last case loops.
 func UnboundedSwitchCase(x uint32, a uint64) uint64 {
 	// Regular path: on linux/amd64, it calls fastmode.loopHelper, which is
 	// unbounded: it loops.

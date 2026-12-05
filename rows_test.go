@@ -5,6 +5,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -12,10 +13,13 @@ import (
 func TestReadRowFunc(t *testing.T) {
 	schema := func(parts ...string) string { return strings.Join(parts, "\x00") + "\x00" }
 	good := []string{"stream", "users", "lib.Users", "lib.User", "true", "64", "32", "32", "3",
-		"ok", "bool", "0", "id", "int64", "8", "name", "string", "16"}
+		"ok", "bool", "0", "id", "int64", "8", "name", "string", "16", "2", "NotFound", "a name"}
 	f, err := readRowFunc(schema(good...))
 	if err != nil {
 		t.Fatal(err)
+	}
+	if !slices.Equal(f.errors, []string{"NotFound", "a name"}) {
+		t.Errorf("read the errors %q", f.errors)
 	}
 	if want := "zigo_stream_users fails=true max=64 held=32 struct{ok bool; id int64; name string}"; f.shape() != want {
 		t.Errorf("got %s, want %s", f.shape(), want)
@@ -37,6 +41,8 @@ func TestReadRowFunc(t *testing.T) {
 		{8, "99", "malformed"},
 		{10, "complex128", `unknown type "complex128"`},
 		{14, "4", "field id is at offset 4, but at 8 in Go"},
+		{18, "x", "malformed"},
+		{18, "3", "malformed"},
 	} {
 		parts := append([]string(nil), good...)
 		parts[c.change] = c.to
@@ -245,6 +251,9 @@ const Squares = extern struct {
 };
 comptime { zigo.stream("squares", Squares, .{}); }
 export fn added() u32 { return 7; }
+pub fn squareOf(number: i32) error{Negative}!i32 {
+    return if (number < 0) error.Negative else lib_square(number);
+}
 `,
 		"main/main.go": `package main
 
@@ -265,6 +274,8 @@ func main() {
 		sum += row.Square + int32(len(row.Name))
 	}
 	fmt.Println(lib.Added(), lib.Square(5))
+	fmt.Println(lib.SquareOf(6))
+	fmt.Println(lib.SquareOf(-6))
 	n = 199
 	defer func() { fmt.Println(recover().(*lib.Panic).Message) }()
 	for range lib.Squares(unsafe.Pointer(&n)) {
@@ -294,6 +305,9 @@ func main() {
 	if strings.Contains(string(data), "func Other(") {
 		t.Error("-export did not leave out the library's other function")
 	}
+	if !strings.Contains(string(data), "func SquareOf(number int32) (int32, error)") {
+		t.Error("the added file's pub function is missing")
+	}
 	run, env := []string{"vet", "./main"}, []string{"GOOS=linux", "GOARCH=arm64"}
 	if runtime.GOOS == "linux" {
 		run, env = []string{"run", "./main"}, nil
@@ -306,7 +320,7 @@ func main() {
 		t.Fatalf("%v\n%s", err, out)
 	}
 	// 1² + … + 99², and the length of 99 names.
-	if want := "328944 zig: TooLarge\n7 25\ntoo late\n"; runtime.GOOS == "linux" && string(out) != want {
+	if want := "328944 TooLarge\n7 25\n36 <nil>\n0 Negative\ntoo late\n"; runtime.GOOS == "linux" && string(out) != want {
 		t.Errorf("got %q, want %q", out, want)
 	}
 }

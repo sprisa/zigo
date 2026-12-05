@@ -23,6 +23,19 @@ type Panic = zig.Panic
 // "OutOfMemory". To check for one, use errors.Is(err, Error("OutOfMemory")).
 type Error = zig.Error
 
+// Errors that the library's functions return. To check for one, use
+// errors.Is.
+const (
+	ErrAtFailAt         = Error("AtFailAt")
+	ErrEmptyMessage     = Error("EmptyMessage")
+	ErrInvalidCharacter = Error("InvalidCharacter")
+	ErrMissingSource    = Error("MissingSource")
+	ErrMissingTime      = Error("MissingTime")
+	ErrOutOfMemory      = Error("OutOfMemory")
+	ErrOverflow         = Error("Overflow")
+	ErrUnknownLevel     = Error("UnknownLevel")
+)
+
 // Entry is the struct streams.Entry.
 type Entry struct {
 	Level   uint8
@@ -124,7 +137,7 @@ func ParserFree(p unsafe.Pointer) {
 	runtime.KeepAlive(p)
 }
 
-// ParserNew calls the Zig function parser_new.
+// ParserNew returns a parser of a copy of text, or null if there is no memory.
 func ParserNew(text string, out unsafe.Pointer) bool {
 	// Regular path: on linux/amd64, it calls heap.SmpAllocator.free, which is
 	// unbounded: it loops.

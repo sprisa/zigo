@@ -173,6 +173,8 @@ var peakMemoryBudget = map[string]int64{
 	"streams":     512 << 20,
 	"threadlocal": 512 << 20,
 	"fastmode":    512 << 20,
+	"functions":   512 << 20,
+	"values":      512 << 20,
 	"libc":        640 << 20,  // 430 MiB cold, building compiler-rt and libc
 	"modules":     2560 << 20, // 1.7 GiB cold on Linux, where Zig compiles its build system
 	"portable":    640 << 20,  // Also builds libc, with another layout

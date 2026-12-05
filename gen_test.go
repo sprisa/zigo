@@ -32,17 +32,17 @@ func TestPlatformSourceLayout(t *testing.T) {
 
 func TestWrapperSourceLayout(t *testing.T) {
 	exports := []export{
-		{name: "a_fast", fastOn: map[string]bool{"linux/arm64": true}, bounded: true, params: []param{{"x", goType{kind: kindInt, name: "uint64", size: 8}}},
+		{name: "a_fast", fastOn: map[string]bool{"linux/arm64": true}, bounded: true, params: []param{{name: "x", typ: goType{kind: kindInt, name: "uint64", size: 8}}},
 			result: &goType{kind: kindInt, name: "uint64", size: 8}},
 		{name: "b_regular", unboundedReason: "on amd64, it calls a.very.long.function.name, which is unbounded: it calls another.long.name, which is unbounded: it loops",
-			params: []param{{"s", goType{kind: kindString, name: "string"}}}},
+			params: []param{{name: "s", typ: goType{kind: kindString, name: "string"}}}},
 		{name: "c_some", fastOn: map[string]bool{"linux/arm64": true, "darwin/amd64": false},
 			unboundedReason: "on darwin/amd64, it repeats a string instruction, a loop",
-			params:          []param{{"s", goType{kind: kindString, name: "string"}}},
+			params:          []param{{name: "s", typ: goType{kind: kindString, name: "string"}}},
 			result:          &goType{kind: kindInt, name: "uint64", size: 8}},
 		{name: "d_some", fastOn: map[string]bool{"linux/arm64": true, "darwin/amd64": false}, unboundedReason: "on darwin/amd64, it loops"},
 	}
-	src, err := wrapperSource("0.17.1", "lib", "example.com/lib", "lib.zig", exports, nil, nil, "")
+	src, err := wrapperSource("0.17.1", "lib", "example.com/lib", "lib.zig", exports, nil, nil, libraryDocs{}, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -84,7 +84,8 @@ func checkComments(t *testing.T, src []byte) {
 			start, end := fset.Position(e.Pos()).Line, fset.Position(e.End()).Line
 			for _, g := range f.Comments {
 				if l := fset.Position(g.Pos()).Line; l > start && l < end {
-					if _, lit := e.(*ast.CompositeLit); !lit {
+					_, structType := e.(*ast.StructType) // Its fields can have comments.
+					if _, lit := e.(*ast.CompositeLit); !lit && !structType {
 						if _, fn := e.(*ast.FuncLit); !fn {
 							t.Errorf("comment %q is inside an expression spanning lines %d-%d", g.Text(), start, end)
 						}

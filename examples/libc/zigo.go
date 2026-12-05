@@ -18,7 +18,7 @@ var zigoLib = zig.New(__zigo__.Image)
 // ZigoPanic method is the same for every zigo library.
 type Panic = zig.Panic
 
-// AbortInQsort calls the Zig function abort_in_qsort.
+// AbortInQsort aborts from a callback, with libc's frames on the stack.
 func AbortInQsort() {
 	// Regular path: on linux/amd64, it calls c.stdlib.qsort, which is
 	// unbounded: it calls through a register or memory.
@@ -60,19 +60,22 @@ func CallRaise() {
 	zigoLib.Call0(__zigo__.Fn_call_raise)
 }
 
-// CheckMemcmp calls the Zig function check_memcmp.
+// CheckMemcmp checks memcmp and bcmp with every length up to 80, all alignments, and a
+// difference at each position, or two. Returns 0, or the failed check.
 func CheckMemcmp() int32 {
 	// Regular path: on linux/amd64, it calls through a register or memory.
 	return int32(zigoLib.Call0(__zigo__.Fn_check_memcmp))
 }
 
-// CheckStrings calls the Zig function check_strings.
+// CheckStrings checks the other functions with every length up to 80, at the start and
+// the end of the area, with all alignments. Returns 0, or the failed check.
 func CheckStrings() int32 {
 	// Regular path: on linux/amd64, it loops.
 	return int32(zigoLib.Call0(__zigo__.Fn_check_strings))
 }
 
-// Churn calls the Zig function churn.
+// Allocates and frees a block of size bytes count times, touching each
+// page.
 func Churn(size uint, count uint32) bool {
 	// Regular path: on linux/amd64, it loops.
 	return uint8(zigoLib.Call2(__zigo__.Fn_churn, uintptr(size), uintptr(count))) != 0
@@ -91,19 +94,21 @@ func ConstructorRan() bool {
 	return uint8(zigoLib.Fast0(__zigo__.Fn_constructor_ran)) != 0
 }
 
-// CountLocked calls the Zig function count_locked.
+// Adds count to a counter, one at a time, under a pthread mutex. Returns
+// the counter.
 func CountLocked(count uint32) uint64 {
 	// Regular path: on linux/amd64, it loops.
 	return uint64(zigoLib.Call1(__zigo__.Fn_count_locked, uintptr(count)))
 }
 
-// Enosys calls the Zig function enosys.
+// What pthread_create returns when there are no threads.
 func Enosys() int32 {
 	// Fast path: zigo proved it bounded.
 	return int32(zigoLib.Fast0(__zigo__.Fn_enosys))
 }
 
-// Env calls the Zig function env.
+// Copies an environment variable's value into buf, returning its length or
+// -1. name must end with a zero byte.
 func Env(name *uint8, buf []byte) int32 {
 	// Regular path: on linux/amd64, it calls snprintf, which is unbounded: it
 	// calls vsnprintf, which is unbounded: it calls vfprintf, which is
@@ -114,7 +119,7 @@ func Env(name *uint8, buf []byte) int32 {
 	return int32(zigoR)
 }
 
-// Format calls the Zig function format.
+// Format formats through libc's printf, with its floating-point code.
 func Format(buf []byte, number *float64) int32 {
 	// Regular path: on linux/amd64, it calls snprintf, which is unbounded: it
 	// calls vsnprintf, which is unbounded: it calls vfprintf, which is
@@ -125,26 +130,29 @@ func Format(buf []byte, number *float64) int32 {
 	return int32(zigoR)
 }
 
-// KeepErrno calls the Zig function keep_errno.
+// Sets errno to value, then checks it count times while sleeping. Returns
+// any other value it finds, or 0. A signal that interrupts the sleep sets
+// errno to EINTR. On macOS, usleep sets it even when it succeeds, so this
+// lets another thread run instead.
 func KeepErrno(value int32, count uint32) int32 {
 	// Regular path: on linux/amd64, it loops.
 	return int32(zigoLib.Call2(__zigo__.Fn_keep_errno, uintptr(value), uintptr(count)))
 }
 
-// MallocLimits calls the Zig function malloc_limits.
+// Checks that impossible sizes fail with ENOMEM instead of overflowing.
 func MallocLimits() bool {
 	// Regular path: on linux/amd64, it calls through a register or memory.
 	return uint8(zigoLib.Call0(__zigo__.Fn_malloc_limits)) != 0
 }
 
-// OpenErrno calls the Zig function open_errno.
+// OpenErrno returns errno after opening a file that does not exist.
 func OpenErrno() int32 {
 	// Regular path: on linux/amd64, it calls open, which is unbounded: it
 	// makes a system call.
 	return int32(zigoLib.Call0(__zigo__.Fn_open_errno))
 }
 
-// OpenFile calls the Zig function open_file.
+// OpenFile opens the shared stream write_lines writes to.
 func OpenFile(path *uint8) bool {
 	// Regular path: on linux/amd64, it calls fopen, which is unbounded: it
 	// makes a system call.
@@ -163,13 +171,14 @@ func Parse(s *uint8, result *float64) {
 	runtime.KeepAlive(result)
 }
 
-// SearchMatches calls the Zig function search_matches.
+// SearchMatches searches a string of size bytes for each of its size / 8 matches, as
+// SQLite's LIKE does. This must take time in proportion to size.
 func SearchMatches(size uint) uint {
 	// Regular path: on linux/amd64, it loops.
 	return uint(zigoLib.Call1(__zigo__.Fn_search_matches, uintptr(size)))
 }
 
-// StartThread calls the Zig function start_thread.
+// StartThread returns pthread_create's result.
 func StartThread() int32 {
 	// Fast path where zigo proved it bounded, and regular path elsewhere: on
 	// linux/amd64, it calls __pthread_create, which is unbounded: it loops.
@@ -179,13 +188,15 @@ func StartThread() int32 {
 	return int32(zigoLib.Call0(__zigo__.Fn_start_thread))
 }
 
-// StressMalloc calls the Zig function stress_malloc.
+// Makes count random changes to a set of blocks, checking their contents.
+// Some blocks are handed to other calls to free. Returns 0, or the number
+// of the check that failed.
 func StressMalloc(seed uint64, count uint32, maxSize uint) int32 {
 	// Regular path: on linux/amd64, it loops.
 	return int32(zigoLib.Call3(__zigo__.Fn_stress_malloc, uintptr(seed), uintptr(count), uintptr(maxSize)))
 }
 
-// ThreadIdMatches calls the Zig function thread_id_matches.
+// Reports whether libc's thread ID is the kernel's. Only Linux has it.
 func ThreadIdMatches() bool {
 	// Fast path where zigo proved it bounded, and regular path elsewhere: on
 	// linux/amd64, it makes a system call.
@@ -195,14 +206,15 @@ func ThreadIdMatches() bool {
 	return uint8(zigoLib.Call0(__zigo__.Fn_thread_id_matches)) != 0
 }
 
-// ThreadSpecific calls the Zig function thread_specific.
+// Checks that thread-specific data works within a call.
 func ThreadSpecific() bool {
 	// Regular path: on linux/amd64, it calls __pthread_key_delete, which is
 	// unbounded: it loops.
 	return uint8(zigoLib.Call0(__zigo__.Fn_thread_specific)) != 0
 }
 
-// WriteLines calls the Zig function write_lines.
+// WriteLines writes count lines to the shared stream, each in one fprintf call, which
+// libc must not mix with other calls' output.
 func WriteLines(writer uint32, count uint32) {
 	// Regular path: on linux/amd64, it loops.
 	zigoLib.Call2(__zigo__.Fn_write_lines, uintptr(writer), uintptr(count))

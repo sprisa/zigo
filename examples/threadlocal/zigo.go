@@ -15,13 +15,15 @@ var zigoLib = zig.New(__zigo__.Image)
 // ZigoPanic method is the same for every zigo library.
 type Panic = zig.Panic
 
-// Allocate calls the Zig function allocate.
+// Allocate and free n blocks with std.heap.smp_allocator, returning the sum
+// of their sizes.
 func Allocate(n uint64) uint64 {
 	// Regular path: on linux/amd64, it loops.
 	return uint64(zigoLib.Call1(__zigo__.Fn_allocate, uintptr(n)))
 }
 
-// Bump calls the Zig function bump.
+// Count calls in a threadlocal variable. Threadlocal values last for one
+// call, so this always returns 1.
 func Bump() uint64 {
 	// Fast path where zigo proved it bounded, and regular path elsewhere: on
 	// darwin/amd64, it calls through a register or memory.
@@ -31,7 +33,7 @@ func Bump() uint64 {
 	return uint64(zigoLib.Call0(__zigo__.Fn_bump))
 }
 
-// PanicWithThreadlocal calls the Zig function panic_with_threadlocal.
+// Panic after touching threadlocal state.
 func PanicWithThreadlocal(code uint64) {
 	// Fast path where zigo proved it bounded, and regular path elsewhere: on
 	// darwin/amd64, it calls through a register or memory.
@@ -42,7 +44,7 @@ func PanicWithThreadlocal(code uint64) {
 	zigoLib.Call1(__zigo__.Fn_panic_with_threadlocal, uintptr(code))
 }
 
-// ReadAndChange calls the Zig function read_and_change.
+// Return an initialized threadlocal variable, then change it.
 func ReadAndChange() uint64 {
 	// Fast path where zigo proved it bounded, and regular path elsewhere: on
 	// darwin/amd64, it calls through a register or memory.
@@ -52,7 +54,8 @@ func ReadAndChange() uint64 {
 	return uint64(zigoLib.Call0(__zigo__.Fn_read_and_change))
 }
 
-// ThreadId calls the Zig function thread_id.
+// Write the current thread's ID, from std.Thread.getCurrentId, which
+// caches it in a threadlocal variable.
 func ThreadId() uint64 {
 	// Regular path: on linux/amd64, it makes a system call.
 	return uint64(zigoLib.Call0(__zigo__.Fn_thread_id))

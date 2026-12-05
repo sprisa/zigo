@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"go/ast"
 	"go/token"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -34,15 +35,22 @@ const adapterPrefix = "zigo_adapt_"
 type cType struct {
 	kind   cKind
 	scalar goType // For cScalar.
-	elem   *cType // For cArray, with count.
-	count  int64
-	// For cStruct and cUnion: the name in the debug info, the Go type's name,
+	// elem is what's in a cArray, with count, or a cSlice, or what a cOptional
+	// points to, or the struct that a cOuter is.
+	elem  *cType
+	count int64
+	// For cStruct, cUnion and cEnum: the name in the debug info, the Go type's name,
 	// which nameTypes sets, and the fields.
 	name, goName string
 	fields       []cField
+	values       []enumValue // For cEnum, with scalar.
 
 	size, align int64
 }
+
+// enumValue is one of an enum's values. nameTypes sets its name in Go, if it
+// can have one.
+type enumValue struct{ name, value, goName string }
 
 type cKind int
 
@@ -51,6 +59,11 @@ const (
 	cArray
 	cStruct
 	cUnion
+	// The rest are only in Go's own types, for pub functions. See values.go.
+	cEnum
+	cSlice
+	cOptional // A pointer, or nil.
+	cOuter    // A struct that this is in.
 )
 
 type cField struct {
@@ -67,6 +80,14 @@ func (t *cType) shape() string {
 		return t.scalar.name
 	case cArray:
 		return fmt.Sprintf("[%d]%s", t.count, t.elem.shape())
+	case cSlice:
+		return "[]" + t.elem.shape()
+	case cOptional:
+		return "*" + t.elem.shape()
+	case cOuter:
+		return t.name
+	case cEnum:
+		return fmt.Sprintf("enum %s %v", t.scalar.name, t.values)
 	}
 	var fields []string
 	for _, f := range t.fields {
@@ -83,9 +104,13 @@ func (t *cType) shape() string {
 func (t *cType) hasPointer() bool {
 	switch t.kind {
 	case cScalar:
-		return t.scalar.kind == kindPointer
+		return t.scalar.kind == kindPointer || t.scalar.kind == kindString
 	case cArray:
 		return t.elem.hasPointer()
+	case cSlice, cOptional, cOuter:
+		return true
+	case cEnum:
+		return false
 	}
 	return slices.ContainsFunc(t.fields, func(f cField) bool { return f.typ.hasPointer() })
 }
@@ -750,6 +775,15 @@ func (t *cType) goExpr() string {
 		return t.scalar.name
 	case cArray:
 		return fmt.Sprintf("[%d]%s", t.count, t.elem.goExpr())
+	case cSlice:
+		if t.elem.goExpr() == "uint8" {
+			return "[]byte"
+		}
+		return "[]" + t.elem.goExpr()
+	case cOptional:
+		return "*" + t.elem.goExpr()
+	case cOuter:
+		return t.elem.goName
 	}
 	return t.goName
 }
@@ -783,34 +817,95 @@ func (t *cType) goFields() []string {
 	return names
 }
 
-// nameTypes gives the structs and unions that exports pass by value, those
-// in them, and the rows of streams and bulk input, Go names, and returns one of each.
-//
-// A type's name is the last part of its Zig or C name, after as many of the
-// parts before it as it takes to have at least 2 letters and be unique. Zig's
-// names for types without one can change between builds, so those get the
-// name of the first function that uses them, and the parameter's.
-func nameTypes(exports []export, trim string) []*cType {
+// takenNames returns the Go names that types and errors cannot have.
+func takenNames(exports []export, trim string) map[string]bool {
 	taken := map[string]bool{panicType: true}
-	if slices.ContainsFunc(exports, func(e export) bool { return e.rows != nil }) {
-		taken[errorType] = true
-	}
 	for _, e := range exports {
+		if e.internal {
+			continue
+		}
 		taken[e.goName(trim)] = true
+		if e.rows != nil || e.fails() {
+			taken[errorType] = true
+		}
+	}
+	return taken
+}
+
+// key identifies a type with a name in Go. A type's shape can depend on
+// which type it was found in, if they refer to each other, so this only has
+// the names of those in it, if they have them.
+func (t *cType) key() string {
+	var inner func(t *cType) string
+	inner = func(t *cType) string {
+		switch t.kind {
+		case cArray:
+			return fmt.Sprintf("[%d]%s", t.count, inner(t.elem))
+		case cSlice:
+			return "[]" + inner(t.elem)
+		case cOptional:
+			return "*" + inner(t.elem)
+		case cStruct, cUnion, cEnum:
+			if t.name != "" {
+				return t.name
+			}
+		}
+		return t.shape()
+	}
+	if t.kind == cEnum {
+		return t.name + " " + t.shape()
+	}
+	var key strings.Builder
+	fmt.Fprintf(&key, "%s %d", t.name, t.kind)
+	for _, f := range t.fields {
+		key.WriteString("; ")
+		key.WriteString(f.name)
+		key.WriteString(" ")
+		key.WriteString(inner(f.typ))
+	}
+	return key.String()
+}
+
+// nameTypes gives the structs and unions that exports pass by value, those
+// in them, and the rows of streams and bulk input, Go names, and returns one
+// of each.
+//
+// If the library's own file has a public name for a type, in chosen, that is
+// its name. Otherwise, its name is the last part of its Zig or C name, after
+// as many of the parts before it as it takes to have at least 2 letters and
+// be unique. Zig's names for types without one can change between builds, so
+// those get the name of the first function that uses them, and the
+// parameter's.
+func nameTypes(exports []export, chosen map[string]string, trim string) []*cType {
+	taken := takenNames(exports, trim)
+	// Others must not take these names.
+	reserved := map[string]string{} // By the type's Zig name.
+	for _, name := range slices.Sorted(maps.Keys(chosen)) {
+		goName := exportedName(chosen[name], trim)
+		if token.IsIdentifier(chosen[name]) && token.IsIdentifier(goName) && token.IsExported(goName) && !taken[goName] {
+			taken[goName], reserved[name] = true, goName
+		}
 	}
 	var all []*cType
-	names := map[string]string{} // By the type's name and shape.
+	names := map[string]string{} // By the type's key.
+	var enums []*cType           // Including those that are the same.
 	var visit func(t *cType, fallback string)
 	visit = func(t *cType, fallback string) {
-		if t.kind == cScalar {
+		switch t.kind {
+		case cScalar, cOuter:
 			return
-		}
-		if t.kind == cArray {
+		case cArray, cSlice, cOptional:
 			visit(t.elem, fallback)
 			return
 		}
-		key := t.name + " " + t.shape()
+		key := t.key()
 		name, seen := names[key]
+		if reservedName := reserved[t.name]; !seen && reservedName != "" {
+			name, seen = reservedName, true
+			delete(reserved, t.name)
+			names[key] = name
+			all = append(all, t)
+		}
 		if !seen {
 			for _, candidate := range append(typeNames(t.name, trim), fallback) {
 				if name = candidate; !taken[name] {
@@ -824,6 +919,9 @@ func nameTypes(exports []export, trim string) []*cType {
 			all = append(all, t)
 		}
 		t.goName = name
+		if t.kind == cEnum {
+			enums = append(enums, t)
+		}
 		for i, field := range t.goFields() {
 			if field != "" {
 				visit(t.fields[i].typ, name+field)
@@ -837,15 +935,50 @@ func nameTypes(exports []export, trim string) []*cType {
 			visit(e.rows.row, function+"Row")
 			continue
 		}
+		if f := e.function; f != nil {
+			for j, p := range e.goParams() {
+				if t := p.valueParam.typ; t != nil {
+					visit(t, function+exportedName(paramName(p.name, j), ""))
+				}
+			}
+			if f.result.typ != nil {
+				visit(f.result.typ, function+"Result")
+			}
+		}
 		for j := range e.params {
 			if p := &e.params[j]; p.typ.kind == kindStruct {
 				visit(p.typ.ctype, function+exportedName(paramName(p.name, j), ""))
 				p.typ.name = p.typ.ctype.goName
 			}
 		}
+		if e.out != nil && e.out.kind == kindStruct {
+			visit(e.out.ctype, function+"Result")
+			e.out.name = e.out.ctype.goName
+		}
 		if e.result != nil && e.result.kind == kindStruct {
 			visit(e.result.ctype, function+"Result")
 			e.result.name = e.result.ctype.goName
+		}
+	}
+	// After types, whose names matter more.
+	valueNames := map[string]string{} // By the type's name in Go, and the value's.
+	for _, t := range enums {
+		for i, v := range t.values {
+			key := t.goName + " " + v.name
+			name, seen := valueNames[key]
+			if !seen {
+				if name = t.goName + exportedName(v.name, ""); !token.IsIdentifier(name) {
+					name = ""
+				}
+				for taken[name] {
+					name += "_"
+				}
+				if name != "" {
+					taken[name] = true
+				}
+				valueNames[key] = name
+			}
+			t.values[i].goName = name
 		}
 	}
 	return all
@@ -869,7 +1002,10 @@ func typeNames(name, trim string) []string {
 }
 
 // typeDecls declares a struct's or union's Go type, and a union's methods.
-func (s *source) typeDecls(t *cType) []ast.Decl {
+func (s *source) typeDecls(t *cType, docs libraryDocs) []ast.Decl {
+	if t.kind == cEnum {
+		return s.enumDecls(t, docs)
+	}
 	what := "the struct"
 	if t.kind == cUnion {
 		what = "the union"
@@ -882,15 +1018,22 @@ func (s *source) typeDecls(t *cType) []ast.Decl {
 	if t.kind == cUnion {
 		doc += " Its methods return pointers to its members, which share its memory."
 	}
-	comment := s.comment(wrapComment(doc)...)
+	lines := docs.typeComment(t)
+	if lines == nil {
+		lines = wrapComment(doc)
+	}
+	comment := s.docComment(lines)
 	spec := &ast.TypeSpec{Name: identAt(s.nl(), t.goName)}
 	decls := []ast.Decl{&ast.GenDecl{Doc: comment, Tok: token.TYPE, TokPos: spec.Name.NamePos, Specs: []ast.Spec{spec}}}
 	if t.kind == cStruct {
 		fields := &ast.FieldList{Opening: spec.Name.NamePos}
 		for i, f := range t.fields {
-			fields.List = append(fields.List, &ast.Field{
-				Names: []*ast.Ident{identAt(s.nl(), names[i])}, Type: typeExpr(f.typ.goExpr()),
-			})
+			field := &ast.Field{Type: typeExpr(f.typ.goExpr())}
+			if doc := goComment(names[i], docs.fields[t.name][f.name]); doc != nil {
+				field.Doc = s.docComment(doc)
+			}
+			field.Names = []*ast.Ident{identAt(s.nl(), names[i])}
+			fields.List = append(fields.List, field)
 		}
 		fields.Closing = s.nl()
 		spec.Type = &ast.StructType{Struct: spec.Name.NamePos, Fields: fields}
@@ -919,13 +1062,14 @@ func (s *source) typeDecls(t *cType) []ast.Decl {
 	return decls
 }
 
-// blockWrapper returns the statements that call e, whose parameters have
-// these Go names, through its adapter. invoke makes the call.
+// blockWrapper returns the statements that call e, with these values for its
+// parameters, through its adapter. invoke makes the call. For a pub function,
+// results are what to return, and after are more statements before it.
 //
 // The block's fields match those blockAdapter gives it. It escapes, through
 // zig.Ptr, so it is on the heap, and so is everything its pointers refer to:
 // nothing moves during the call. While it is alive, so are they.
-func (s *source) blockWrapper(e export, params []string, invoke func(pos token.Pos, args ...ast.Expr) *ast.CallExpr) []ast.Stmt {
+func (s *source) blockWrapper(e export, params []ast.Expr, results func(ast.Expr) []ast.Expr, after func() []ast.Stmt, invoke func(pos token.Pos, args ...ast.Expr) *ast.CallExpr) []ast.Stmt {
 	start := s.nl()
 	typ := &ast.StructType{Struct: start, Fields: &ast.FieldList{Opening: start}}
 	var values []*ast.KeyValueExpr
@@ -936,7 +1080,7 @@ func (s *source) blockWrapper(e export, params []string, invoke func(pos token.P
 		}
 	}
 	for i, p := range e.params {
-		name, param := fmt.Sprintf("a%d", i), ident(params[i])
+		name, param := fmt.Sprintf("a%d", i), params[i]
 		switch p.typ.kind {
 		case kindString, kindSlice:
 			data := "StringData"
@@ -967,9 +1111,16 @@ func (s *source) blockWrapper(e export, params []string, invoke func(pos token.P
 		}},
 		&ast.ExprStmt{X: invoke(s.nl(), callExpr(selector("zig", "Ptr"), callExpr(selector("unsafe", "Pointer"), ident("zigoArgs"))))},
 	}
+	stmts = append(stmts, after()...)
 	pos := s.nl()
 	stmts = append(stmts, &ast.ExprStmt{X: callExpr(&ast.SelectorExpr{X: identAt(pos, "runtime"), Sel: ident("KeepAlive")}, ident("zigoArgs"))})
-	if e.result != nil {
+	switch {
+	case e.function != nil && e.function.result.mode == modeEnum:
+		stmts = append(stmts, &ast.ReturnStmt{Return: s.nl(), Results: []ast.Expr{callExpr(typeExpr(e.resultTypes()[0]), selector("zigoArgs", "r"))}})
+	case e.hasOut() || e.fails():
+		stmts = append(stmts, &ast.ReturnStmt{Return: s.nl(), Results: results(callExpr(ident("uintptr"), selector("zigoArgs", "r")))})
+	case e.result != nil:
+		// It already has the right type.
 		stmts = append(stmts, &ast.ReturnStmt{Return: s.nl(), Results: []ast.Expr{selector("zigoArgs", "r")}})
 	}
 	return stmts

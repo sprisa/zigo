@@ -31,7 +31,7 @@ var Image = &zig.Image{
 
 // Offsets of the exported functions in the image.
 const (
-	Fn_cells_free                                     = 18848
+	Fn_cells_free                                     = 16944
 	Fn_cells_new                                      = 18960
 	Fn_ghostty_alloc                                  = 403344
 	Fn_ghostty_build_info                             = 403504
