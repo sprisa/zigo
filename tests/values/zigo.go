@@ -449,7 +449,7 @@ func FailToAllocate() error {
 }
 
 // Fields calls the Zig function fields. It can return ErrOutOfMemory.
-func Fields(text string) ([]string, error) {
+func Fields[T ~string | ~[]byte](text T) ([]string, error) {
 	var zigoOut []string
 	if !zigoLib.Available() {
 		return zigoOut, zig.ErrUnsupported
@@ -464,7 +464,7 @@ func Fields(text string) ([]string, error) {
 		a3 uintptr
 		_  [2]uintptr
 	}{
-		a0: zig.Ptr(unsafe.Pointer(unsafe.StringData(text))),
+		a0: zig.Ptr(zig.TextData(text)),
 		a1: uintptr(len(text)),
 		a2: unsafe.Pointer(&zigoOut),
 		a3: zig.Ptr(zigoMemory.Pointer()),
@@ -509,7 +509,7 @@ func FillBuffer(buffer *Buffer, char uint8) string {
 // Find returns the snapshot with an ID, if there is one.
 //
 // Find can return ErrEmptyId.
-func Find(snapshots []Snapshot, id string) (Snapshot, bool, error) {
+func Find[T ~string | ~[]byte](snapshots []Snapshot, id T) (Snapshot, bool, error) {
 	var zigoOut Snapshot
 	if !zigoLib.Available() {
 		return zigoOut, false, zig.ErrUnsupported
@@ -526,7 +526,7 @@ func Find(snapshots []Snapshot, id string) (Snapshot, bool, error) {
 		_  [1]uintptr
 	}{
 		a0: zig.Ptr(unsafe.Pointer(&snapshots)),
-		a1: zig.Ptr(unsafe.Pointer(unsafe.StringData(id))),
+		a1: zig.Ptr(zig.TextData(id)),
 		a2: uintptr(len(id)),
 		a3: unsafe.Pointer(&zigoOut),
 		a4: zig.Ptr(zigoMemory.Pointer()),
@@ -694,7 +694,7 @@ func LeftOf(right Right) Left {
 // List returns the snapshots in dir. If it fails, diagnostics says on what.
 //
 // List can return ErrNotFound or ErrOutOfMemory.
-func List(dir string, options Options, diagnostics *Diagnostics) ([]Snapshot, error) {
+func List[T ~string | ~[]byte](dir T, options Options, diagnostics *Diagnostics) ([]Snapshot, error) {
 	var zigoOut []Snapshot
 	if !zigoLib.Available() {
 		return zigoOut, zig.ErrUnsupported
@@ -711,7 +711,7 @@ func List(dir string, options Options, diagnostics *Diagnostics) ([]Snapshot, er
 		a4 unsafe.Pointer
 		a5 uintptr
 	}{
-		a0: zig.Ptr(unsafe.Pointer(unsafe.StringData(dir))),
+		a0: zig.Ptr(zig.TextData(dir)),
 		a1: uintptr(len(dir)),
 		a2: zig.Ptr(unsafe.Pointer(&options)),
 		a3: zig.Ptr(unsafe.Pointer(zigoNewDiagnostics)),
@@ -871,7 +871,7 @@ func ManyLevel(a, b, c, d, e, f uint64, level Level) Level {
 
 // ManyOptional calls the Zig function manyOptional. It can return
 // ErrWrong.
-func ManyOptional(a, b, c, d, e, f uint64, g string) (string, bool, error) {
+func ManyOptional[T ~string | ~[]byte](a, b, c, d, e, f uint64, g T) (string, bool, error) {
 	var zigoOut string
 	if !zigoLib.Available() {
 		return zigoOut, false, zig.ErrUnsupported
@@ -895,7 +895,7 @@ func ManyOptional(a, b, c, d, e, f uint64, g string) (string, bool, error) {
 		a3:    d,
 		a4:    e,
 		a5:    f,
-		a6:    zig.Heap(unsafe.Pointer(unsafe.StringData(g))),
+		a6:    zig.Heap(zig.TextData(g)),
 		a6Len: uintptr(len(g)),
 		a7:    unsafe.Pointer(&zigoOut),
 	}
@@ -909,7 +909,7 @@ func ManyOptional(a, b, c, d, e, f uint64, g string) (string, bool, error) {
 // The same, with more parameters than there are registers for.
 //
 // ManyPieces can return ErrOutOfMemory or ErrWrong.
-func ManyPieces(a, b, c uint64, text string, d uint64) ([]string, error) {
+func ManyPieces[T ~string | ~[]byte](a, b, c uint64, text T, d uint64) ([]string, error) {
 	var zigoOut []string
 	if !zigoLib.Available() {
 		return zigoOut, zig.ErrUnsupported
@@ -933,7 +933,7 @@ func ManyPieces(a, b, c uint64, text string, d uint64) ([]string, error) {
 		a0:    a,
 		a1:    b,
 		a2:    c,
-		a3:    zig.Heap(unsafe.Pointer(unsafe.StringData(text))),
+		a3:    zig.Heap(zig.TextData(text)),
 		a3Len: uintptr(len(text)),
 		a4:    d,
 		a5:    unsafe.Pointer(&zigoOut),
@@ -978,7 +978,7 @@ func ManySums(a, b, c, d, e, f, g uint32) ValuesSums {
 }
 
 // Mixed returns some of everything, in a fast or regular call.
-func Mixed(text string, n uint64) ValuesMixed {
+func Mixed[T ~string | ~[]byte](text T, n uint64) ValuesMixed {
 	var zigoOut ValuesMixed
 	zigoMemory := zig.NewMemory(zigoLib, __zigo__.Fn_zigo_free_memory)
 	defer zigoMemory.Free()
@@ -993,7 +993,7 @@ func Mixed(text string, n uint64) ValuesMixed {
 		a4 uintptr
 		_  [1]uintptr
 	}{
-		a0: zig.Ptr(unsafe.Pointer(unsafe.StringData(text))),
+		a0: zig.Ptr(zig.TextData(text)),
 		a1: uintptr(len(text)),
 		a2: uintptr(n),
 		a3: unsafe.Pointer(&zigoOut),
@@ -1205,7 +1205,7 @@ func PanicAfterAllocating(size uint) error {
 // empty.
 //
 // Pieces can return ErrOutOfMemory.
-func Pieces(text string) ([]string, error) {
+func Pieces[T ~string | ~[]byte](text T) ([]string, error) {
 	var zigoOut []string
 	if !zigoLib.Available() {
 		return zigoOut, zig.ErrUnsupported
@@ -1221,7 +1221,7 @@ func Pieces(text string) ([]string, error) {
 		a3 uintptr
 		_  [2]uintptr
 	}{
-		a0: zig.Ptr(unsafe.Pointer(unsafe.StringData(text))),
+		a0: zig.Ptr(zig.TextData(text)),
 		a1: uintptr(len(text)),
 		a2: unsafe.Pointer(&zigoOut),
 		a3: zig.Ptr(zigoMemory.Pointer()),
@@ -1257,7 +1257,7 @@ func PointInside(value, other *Inline) {
 // Repeat returns text that ends with a 0, which Go's does not.
 //
 // Repeat can return ErrOutOfMemory.
-func Repeat(text string, count uint) ([]byte, error) {
+func Repeat[T ~string | ~[]byte](text T, count uint) ([]byte, error) {
 	var zigoOut []byte
 	if !zigoLib.Available() {
 		return zigoOut, zig.ErrUnsupported
@@ -1274,7 +1274,7 @@ func Repeat(text string, count uint) ([]byte, error) {
 		a4 uintptr
 		_  [1]uintptr
 	}{
-		a0: zig.Ptr(unsafe.Pointer(unsafe.StringData(text))),
+		a0: zig.Ptr(zig.TextData(text)),
 		a1: uintptr(len(text)),
 		a2: uintptr(count),
 		a3: unsafe.Pointer(&zigoOut),
@@ -1378,7 +1378,7 @@ func Sums(a, b uint32) ValuesSums {
 }
 
 // Trim returns part of Go's own memory.
-func Trim(text string) string {
+func Trim[T ~string | ~[]byte](text T) string {
 	var zigoOut string
 	// Regular path: on linux/amd64, it calls values.trim, which is unbounded:
 	// it loops.
@@ -1388,7 +1388,7 @@ func Trim(text string) string {
 		a2 unsafe.Pointer
 		_  [3]uintptr
 	}{
-		a0: zig.Ptr(unsafe.Pointer(unsafe.StringData(text))),
+		a0: zig.Ptr(zig.TextData(text)),
 		a1: uintptr(len(text)),
 		a2: unsafe.Pointer(&zigoOut),
 	}

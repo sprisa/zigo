@@ -239,6 +239,12 @@ type goParam struct {
 	typ goType
 }
 
+// isText reports whether p is text that Go passes as it is, rather than
+// converted: a []const u8, or an exported function's zigo.String.
+func (p goParam) isText() bool {
+	return p.mode == modeDirect && p.typ.kind == kindString
+}
+
 // avoiding returns a parameter's name, changed if it is one that e must
 // avoid.
 func (e export) avoiding(name string) string {

@@ -101,6 +101,20 @@ func TestPassedMemory(t *testing.T) {
 				ManyPieces(1, 2, 3, unsafe.String(&buf[0], copy(buf[:], constant)), 6)
 			},
 		},
+		"bytes": {
+			func() { Pieces(constant) },
+			func() {
+				var buf [32]byte
+				Pieces(buf[:copy(buf[:], constant)])
+			},
+		},
+		"bytes in a block": {
+			func() { ManyPieces(1, 2, 3, constant, 6) },
+			func() {
+				var buf [32]byte
+				ManyPieces(1, 2, 3, buf[:copy(buf[:], constant)], 6)
+			},
+		},
 	} {
 		without, with := testing.AllocsPerRun(100, calls[0]), testing.AllocsPerRun(100, calls[1])
 		if with != without+1 {
@@ -129,6 +143,17 @@ func TestStackText(t *testing.T) {
 			t.Errorf("ManyPieces = %q, %v", got, err)
 		}
 		runtime.KeepAlive(&buf)
+	})
+	// The same, as []byte.
+	atDepths(func() {
+		var buf [32]byte
+		text := buf[:copy(buf[:], "one  three four")]
+		if got, err := Pieces(text); err != nil || !slices.Equal(got, want) {
+			t.Errorf("Pieces of bytes = %q, %v", got, err)
+		}
+		if got, err := ManyPieces(1, 2, 3, text, 6); err != nil || !slices.Equal(got, want) {
+			t.Errorf("ManyPieces of bytes = %q, %v", got, err)
+		}
 	})
 }
 
@@ -165,6 +190,11 @@ func TestStackCollected(t *testing.T) {
 					text := fmt.Sprintf("a%d  b%d", i, j)
 					if got, err := ManyPieces(1, 2, 3, text, 6); err != nil || strings.Join(got, " ") != text {
 						t.Errorf("ManyPieces = %q, %v", got, err)
+					}
+					var buf [32]byte
+					bytes := buf[:copy(buf[:], text)]
+					if got, err := Pieces(bytes); err != nil || strings.Join(got, " ") != text {
+						t.Errorf("Pieces of bytes = %q, %v", got, err)
 					}
 					if got := Mixed(text, 2); got.Text != text || got.Empty != "" || len(got.Numbers) != 2 || *got.Maybe != 2 {
 						t.Errorf("Mixed = %+v", got)

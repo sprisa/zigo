@@ -1117,12 +1117,11 @@ func (s *source) blockWrapper(e export, params []ast.Expr, results func(ast.Expr
 	for i, p := range e.params {
 		name, param := fmt.Sprintf("a%d", i), params[i]
 		switch p.typ.kind {
-		case kindString, kindSlice:
-			data := "StringData"
-			if p.typ.kind == kindSlice {
-				data = "SliceData"
-			}
-			field(name, "unsafe.Pointer", heap(callExpr(selector("unsafe", "Pointer"), callExpr(selector("unsafe", data), param))))
+		case kindString:
+			field(name, "unsafe.Pointer", heap(callExpr(selector("zig", "TextData"), param)))
+			field(name+"Len", "uintptr", callExpr(ident("uintptr"), callExpr(ident("len"), param)))
+		case kindSlice:
+			field(name, "unsafe.Pointer", heap(callExpr(selector("unsafe", "Pointer"), callExpr(selector("unsafe", "SliceData"), param))))
 			field(name+"Len", "uintptr", callExpr(ident("uintptr"), callExpr(ident("len"), param)))
 		case kindPointer:
 			// Others are zigo's own, and are already where they need to be.

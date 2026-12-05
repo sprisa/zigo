@@ -16,33 +16,33 @@ var data string
 // Image is the Zig library for this platform.
 var Image = &zig.Image{
 	Data:       data,
-	RelocsAt:   36303,
-	ImportsAt:  36529,
-	SymbolsAt:  36614,
+	RelocsAt:   36575,
+	ImportsAt:  36801,
+	SymbolsAt:  36886,
 	MemSize:    56056,
 	AuxvOffset: -1,
 	Segments: []zig.Segment{
 		{Start: 0, End: 5760, Data: 0, Size: 0, Writable: false, Executable: true},
-		{Start: 5760, End: 39872, Data: 0, Size: 33597, Writable: false, Executable: true},
-		{Start: 40960, End: 40968, Data: 33597, Size: 0, Writable: false, Executable: false},
-		{Start: 45056, End: 56056, Data: 33597, Size: 2706, Writable: true, Executable: false},
+		{Start: 5760, End: 40144, Data: 0, Size: 33869, Writable: false, Executable: true},
+		{Start: 40960, End: 40968, Data: 33869, Size: 0, Writable: false, Executable: false},
+		{Start: 45056, End: 56056, Data: 33869, Size: 2706, Writable: true, Executable: false},
 	},
 }
 
 // Offsets of the exported functions in the image.
 const (
-	Fn_addMany                 = 20784
+	Fn_addMany                 = 21056
 	Fn_anyError                = 8016
-	Fn_cancelAsync             = 16336
-	Fn_cancelGroup             = 17104
-	Fn_cancelOnce              = 18320
-	Fn_cancelProtected         = 18256
+	Fn_cancelAsync             = 17008
+	Fn_cancelGroup             = 17072
+	Fn_cancelOnce              = 18896
+	Fn_cancelProtected         = 18304
 	Fn_checkCancel             = 7824
-	Fn_cleanUp                 = 17920
-	Fn_cleanUpStepNow          = 17696
-	Fn_concurrent              = 15296
-	Fn_countPrimes             = 24528
-	Fn_groupConcurrent         = 15024
+	Fn_cleanUp                 = 18208
+	Fn_cleanUpStepNow          = 18128
+	Fn_concurrent              = 15392
+	Fn_countPrimes             = 24800
+	Fn_groupConcurrent         = 15328
 	Fn_hardLink                = 14704
 	Fn_keepIo                  = 14464
 	Fn_keepIoAndSleep          = 14096
@@ -50,28 +50,29 @@ const (
 	Fn_many                    = 5760
 	Fn_nothing                 = 8000
 	Fn_nothingWithIo           = 8000
-	Fn_now                     = 19408
+	Fn_now                     = 19680
 	Fn_openFile                = 14848
 	Fn_panicAfterSleep         = 14032
-	Fn_pop                     = 22272
-	Fn_push                    = 23632
+	Fn_pop                     = 22544
+	Fn_push                    = 23904
 	Fn_randomNumber            = 14528
-	Fn_recancelAnyway          = 14960
+	Fn_recancelAnyway          = 15104
 	Fn_rename                  = 10128
-	Fn_resetEvent              = 20080
-	Fn_setClosed               = 21840
-	Fn_setEvent                = 20112
+	Fn_resetEvent              = 20352
+	Fn_setClosed               = 22112
+	Fn_setEvent                = 20384
 	Fn_sleep                   = 6656
-	Fn_sleepInfallible         = 24640
-	Fn_sleepOn                 = 19456
-	Fn_sleepUntilPast          = 19024
-	Fn_sumOfSquares            = 15568
-	Fn_swapCleanUpStep         = 17888
-	Fn_taskProtection          = 16272
-	Fn_threadTimeIsUnavailable = 18976
+	Fn_sleepInfallible         = 24912
+	Fn_sleepOn                 = 19728
+	Fn_sleepUntilPast          = 19296
+	Fn_sumLater                = 14960
+	Fn_sumOfSquares            = 15840
+	Fn_swapCleanUpStep         = 18144
+	Fn_taskProtection          = 15968
+	Fn_threadTimeIsUnavailable = 19248
 	Fn_useKeptIo               = 14368
 	Fn_useKeptIoInstead        = 14368
-	Fn_waitForEvent            = 20224
+	Fn_waitForEvent            = 20496
 	Fn_wake                    = 7664
 	Fn_zigo_free_memory        = 6752
 )
