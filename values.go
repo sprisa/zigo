@@ -23,6 +23,7 @@ type paramMode string
 const (
 	modeDirect       paramMode = "direct"
 	modeAllocator    paramMode = "allocator"
+	modeIO           paramMode = "io"
 	modeEnum         paramMode = "enum"
 	modeValue        paramMode = "value"
 	modeOptional     paramMode = "optional"
@@ -37,6 +38,9 @@ type valueParam struct {
 	// info's type is used.
 	typ *cType
 }
+
+// passed reports whether the C function has the parameter.
+func (p valueParam) passed() bool { return p.mode != modeAllocator && p.mode != modeIO }
 
 // changed reports whether Zig can change the pointers in what a parameter
 // points to.
@@ -138,7 +142,7 @@ func (r *describedReader) fail(err error) {
 func (r *describedReader) param() valueParam {
 	p := valueParam{mode: paramMode(r.text())}
 	switch p.mode {
-	case modeDirect, modeAllocator:
+	case modeDirect, modeAllocator, modeIO:
 	case modeEnum, modeValue, modeOptional, modePointer, modeConstPointer:
 		p.typ = r.valueType(nil)
 	default:
@@ -228,7 +232,8 @@ var anonymousNumber = regexp.MustCompile(`__(anon|struct|enum|union|opaque)_[0-9
 // goParam is a parameter of an export's Go function.
 type goParam struct {
 	valueParam
-	name string // In Zig.
+	name   string // In Zig.
+	goName string
 	// typ is its type in Go. If mode is direct, the C function's parameter
 	// has it too.
 	typ goType
@@ -238,19 +243,23 @@ type goParam struct {
 func (e export) goParams() []goParam {
 	var params []goParam
 	if e.function == nil {
-		for _, p := range e.params {
-			params = append(params, goParam{valueParam{mode: modeDirect}, p.name, p.typ})
+		for i, p := range e.params {
+			params = append(params, goParam{valueParam{mode: modeDirect}, p.name, paramName(p.name, i), p.typ})
 		}
 		return params
 	}
 	i := 0
 	for n, p := range e.function.params {
-		if p.mode == modeAllocator {
+		if !p.passed() {
 			continue
 		}
 		param := goParam{valueParam: p, typ: e.params[i].typ}
 		if n < len(e.parameterNames) {
 			param.name = e.parameterNames[n]
+		}
+		param.goName = paramName(param.name, i)
+		if e.usesIO() && param.goName == contextParam {
+			param.goName += "_"
 		}
 		switch p.mode {
 		case modeEnum, modeValue:
@@ -290,6 +299,14 @@ func (e export) hasOut() bool { return e.function != nil && e.function.out }
 
 // usesValues reports whether e uses values.go in the runtime.
 func (e export) usesValues() bool { return e.function != nil && (e.function.memory || e.copies()) }
+
+// usesIO reports whether e has a std.Io, so it has a Go context.
+func (e export) usesIO() bool {
+	return e.function != nil && slices.ContainsFunc(e.function.params, func(p valueParam) bool { return p.mode == modeIO })
+}
+
+// contextParam is the name of the context, which is the first parameter.
+const contextParam = "ctx"
 
 // copies reports whether e's Go function copies what pointers point to.
 func (e export) copies() bool { return e.function != nil && len(e.function.copied()) > 0 }

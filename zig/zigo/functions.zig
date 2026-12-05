@@ -14,6 +14,7 @@ const builtin = @import("builtin");
 const zigo = @import("../zigo.zig");
 const values = @import("values.zig");
 const Memory = values.Memory;
+const io = @import("io.zig");
 
 /// The most parameters the C function can have.
 const max_params = 12;
@@ -78,6 +79,8 @@ const Mode = enum {
     direct,
     /// Not at all: it is zigo's allocator.
     allocator,
+    /// Not at all: it is the call's std.Io, which has Go's context.
+    io,
     /// As an integer, which has its own type in Go.
     @"enum",
     /// As a pointer to a Go value, for values.zig to convert.
@@ -91,8 +94,14 @@ const Mode = enum {
     const_pointer,
 };
 
+/// Whether the C function has the parameter.
+fn isPassed(comptime mode: Mode) bool {
+    return mode != .allocator and mode != .io;
+}
+
 fn paramMode(comptime T: type, comptime handles: []const type) Mode {
     if (T == std.mem.Allocator) return .allocator;
+    if (T == std.Io) return .io;
     if (isZigo(T)) return .direct;
     if (structPointer(T, handles)) |p| return if (p.attrs.@"const") .const_pointer else .pointer;
     if (values.problem(T, .read) != null) return .direct;
@@ -252,6 +261,9 @@ fn Wrapper(comptime function: anytype, comptime handles: []const type) type {
         /// Whether the C function's last parameter is the Memory to use.
         const has_memory = needsMemory(info, handles);
 
+        /// Whether it can have tasks, which can share its allocator.
+        const has_io = std.mem.findScalar(Mode, &modes, .io) != null;
+
         /// What the C function takes. After the function's own parameters, if
         /// has_out, is where to put the result.
         const params: [passed_count]type = blk: {
@@ -259,8 +271,9 @@ fn Wrapper(comptime function: anytype, comptime handles: []const type) type {
             var list: [passed_count]type = undefined;
             var n: usize = 0;
             for (info.param_types, modes) |T, mode| {
+                if (!isPassed(mode)) continue;
                 list[n] = switch (mode) {
-                    .allocator => continue,
+                    .allocator, .io => unreachable,
                     .direct, .@"enum" => Passed(T.?),
                     .value => [*]const u8,
                     .optional, .const_pointer => ?[*]const u8,
@@ -287,7 +300,7 @@ fn Wrapper(comptime function: anytype, comptime handles: []const type) type {
         /// The index in params of a parameter.
         fn passedIndex(comptime param: usize) usize {
             var n: usize = 0;
-            for (modes[0..param]) |mode| n += @intFromBool(mode != .allocator);
+            for (modes[0..param]) |mode| n += @intFromBool(isPassed(mode));
             return n;
         }
 
@@ -322,12 +335,16 @@ fn Wrapper(comptime function: anytype, comptime handles: []const type) type {
             inline for (info.param_types, modes, 0..) |P, mode, i| {
                 const T = P.?;
                 if (mode == .allocator) {
-                    args[i] = memory.?.allocator();
+                    args[i] = if (has_io) io.sharedAllocator(memory.?) else memory.?.allocator();
+                    continue;
+                }
+                if (mode == .io) {
+                    args[i] = io.current();
                     continue;
                 }
                 const v = passed[comptime passedIndex(i)];
                 args[i] = switch (mode) {
-                    .allocator => comptime unreachable,
+                    .allocator, .io => comptime unreachable,
                     .direct => fromGo(T, v),
                     .@"enum" => values.enumFromGo(T, v),
                     .value => values.read(T, v, memory),
@@ -370,8 +387,8 @@ fn Wrapper(comptime function: anytype, comptime handles: []const type) type {
             var types_text: []const u8 = "";
             for (info.param_types) |T| types_text = types_text ++ describe(T.?) ++ ", ";
             types_text = types_text ++ describe(Payload(Return));
-            var text: []const u8 = std.fmt.comptimePrint("function\x00{s}\x00{s}\x00{}\x00{}\x00{}\x00{}\x00", .{
-                name, types_text, fails, has_out, optional, has_memory,
+            var text: []const u8 = std.fmt.comptimePrint("function\x00{s}\x00{s}\x00{}\x00{}\x00{}\x00{}\x00{}\x00", .{
+                name, types_text, fails, has_out, optional, has_memory, canBeCanceled(Return),
             });
             const names: []const [:0]const u8 = if (fails)
                 @typeInfo(@typeInfo(Return).error_union.error_set).error_set.error_names orelse &.{}
@@ -382,7 +399,7 @@ fn Wrapper(comptime function: anytype, comptime handles: []const type) type {
             text = text ++ std.fmt.comptimePrint("{d}\x00", .{modes.len});
             for (info.param_types, modes) |T, mode| {
                 text = text ++ @tagName(mode) ++ "\x00" ++ switch (mode) {
-                    .direct, .allocator => "",
+                    .direct, .allocator, .io => "",
                     .@"enum", .value => values.describe(T.?),
                     .optional => values.describe(@typeInfo(T.?).optional.child),
                     .pointer, .const_pointer => values.describe(Pointee(T.?).?),
@@ -395,6 +412,15 @@ fn Wrapper(comptime function: anytype, comptime handles: []const type) type {
 
 fn canFail(comptime T: type) bool {
     return @typeInfo(T) == .error_union;
+}
+
+/// Whether it can return error.Canceled.
+fn canBeCanceled(comptime T: type) bool {
+    if (!canFail(T)) return false;
+    for (@typeInfo(@typeInfo(T).error_union.error_set).error_set.error_names orelse return true) |name| {
+        if (std.mem.eql(u8, name, "Canceled")) return true;
+    }
+    return false;
 }
 
 fn Payload(comptime T: type) type {
@@ -453,7 +479,7 @@ fn keepsCopies(comptime f: std.lang.Type.Fn, comptime handles: []const type) boo
 fn needsMemory(comptime f: std.lang.Type.Fn, comptime handles: []const type) bool {
     if (keepsCopies(f, handles)) return true;
     for (f.param_types) |T| switch (paramMode(T.?, handles)) {
-        .direct, .@"enum" => {},
+        .direct, .@"enum", .io => {},
         .allocator => return true,
         .value, .optional => if (values.needsMemory(T.?, .read)) return true,
         .pointer, .const_pointer => |mode| {
@@ -468,7 +494,7 @@ fn needsMemory(comptime f: std.lang.Type.Fn, comptime handles: []const type) boo
 /// How many parameters the C function has.
 fn passedCount(comptime f: std.lang.Type.Fn, comptime handles: []const type) usize {
     var n: usize = @as(usize, @intFromBool(hasOut(f.return_type.?))) + @intFromBool(needsMemory(f, handles));
-    for (f.param_types) |T| n += @intFromBool(paramMode(T.?, handles) != .allocator);
+    for (f.param_types) |T| n += @intFromBool(isPassed(paramMode(T.?, handles)));
     return n;
 }
 
