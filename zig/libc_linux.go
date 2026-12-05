@@ -20,7 +20,7 @@ type libcState struct {
 func (l *Library) initLibc() error {
 	threadInit := l.base + uintptr(l.image.ThreadInit)
 	l.stacks = &stackPool{setup: func(s *stack) {
-		callInSyscall(threadInit, uintptr(s.id), 0, 0, 0, 0, 0, s.top)
+		callInSyscall(threadInit, &callArgs{uintptr(s.id)}, s.top)
 	}}
 	for _, kv := range os.Environ() {
 		if p, err := syscall.BytePtrFromString(kv); err == nil {
@@ -33,7 +33,7 @@ func (l *Library) initLibc() error {
 	defer l.stacks.put(s)
 	// This also runs the library's constructors, which can panic.
 	_, panicked := callInSyscall(l.base+uintptr(l.image.LibcInit),
-		escape(unsafe.Pointer(&l.auxv[0])), escape(unsafe.Pointer(&l.env[0])), 0, 0, 0, 0, s.top)
+		&callArgs{escape(unsafe.Pointer(&l.auxv[0])), escape(unsafe.Pointer(&l.env[0]))}, s.top)
 	if panicked != 0 {
 		return l.image.decodePanic(s.panicInfo(), l.base)
 	}

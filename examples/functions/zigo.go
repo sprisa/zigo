@@ -104,7 +104,15 @@ func AddExported(a uint64, b uint64) uint64 {
 func Center(rect Rect) Point {
 	var zigoOut Point
 	// Fast path: zigo proved it bounded.
-	zigoLib.Fast2(__zigo__.Fn_center, zig.Ptr(unsafe.Pointer(&rect)), zig.Ptr(unsafe.Pointer(&zigoOut)))
+	zigoCall := struct {
+		a0 uintptr
+		a1 unsafe.Pointer
+		_  [4]uintptr
+	}{
+		a0: zig.Ptr(unsafe.Pointer(&rect)),
+		a1: unsafe.Pointer(&zigoOut),
+	}
+	zigoLib.FastArgs(__zigo__.Fn_center, unsafe.Pointer(&zigoCall))
 	runtime.KeepAlive(&rect)
 	return zigoOut
 }
@@ -125,7 +133,17 @@ func CheckedAdd(a, b uint64) (uint64, error) {
 		return zigoOut, zig.ErrUnsupported
 	}
 	// Fast path: zigo proved it bounded.
-	zigoR := zigoLib.Fast3(__zigo__.Fn_checkedAdd, uintptr(a), uintptr(b), zig.Ptr(unsafe.Pointer(&zigoOut)))
+	zigoCall := struct {
+		a0 uintptr
+		a1 uintptr
+		a2 unsafe.Pointer
+		_  [3]uintptr
+	}{
+		a0: uintptr(a),
+		a1: uintptr(b),
+		a2: unsafe.Pointer(&zigoOut),
+	}
+	zigoR := zigoLib.FastArgs(__zigo__.Fn_checkedAdd, unsafe.Pointer(&zigoCall))
 	return zigoOut, zig.ErrorNamed(zigoR)
 }
 
@@ -170,7 +188,15 @@ func Crash(index uint) (uint8, error) {
 		return zigoOut, zig.ErrUnsupported
 	}
 	// Fast path: zigo proved it bounded.
-	zigoR := zigoLib.Fast2(__zigo__.Fn_crash, uintptr(index), zig.Ptr(unsafe.Pointer(&zigoOut)))
+	zigoCall := struct {
+		a0 uintptr
+		a1 unsafe.Pointer
+		_  [4]uintptr
+	}{
+		a0: uintptr(index),
+		a1: unsafe.Pointer(&zigoOut),
+	}
+	zigoR := zigoLib.FastArgs(__zigo__.Fn_crash, unsafe.Pointer(&zigoCall))
 	return zigoOut, zig.ErrorNamed(zigoR)
 }
 
@@ -201,7 +227,15 @@ func FailWithAny(n uint8) (uint16, error) {
 		return zigoOut, zig.ErrUnsupported
 	}
 	// Fast path: zigo proved it bounded.
-	zigoR := zigoLib.Fast2(__zigo__.Fn_failWithAny, uintptr(n), zig.Ptr(unsafe.Pointer(&zigoOut)))
+	zigoCall := struct {
+		a0 uintptr
+		a1 unsafe.Pointer
+		_  [4]uintptr
+	}{
+		a0: uintptr(n),
+		a1: unsafe.Pointer(&zigoOut),
+	}
+	zigoR := zigoLib.FastArgs(__zigo__.Fn_failWithAny, unsafe.Pointer(&zigoCall))
 	return zigoOut, zig.ErrorNamed(zigoR)
 }
 
@@ -221,7 +255,15 @@ func Half(n float64) (float32, error) {
 		return zigoOut, zig.ErrUnsupported
 	}
 	// Fast path: zigo proved it bounded.
-	zigoR := zigoLib.Fast2(__zigo__.Fn_half, uintptr(math.Float64bits(n)), zig.Ptr(unsafe.Pointer(&zigoOut)))
+	zigoCall := struct {
+		a0 uintptr
+		a1 unsafe.Pointer
+		_  [4]uintptr
+	}{
+		a0: uintptr(math.Float64bits(n)),
+		a1: unsafe.Pointer(&zigoOut),
+	}
+	zigoR := zigoLib.FastArgs(__zigo__.Fn_half, unsafe.Pointer(&zigoCall))
 	return zigoOut, zig.ErrorNamed(zigoR)
 }
 
@@ -262,7 +304,7 @@ func Join(a, b, c, d string, out []byte) (uint, error) {
 	// zigo.functions.exportFunction__struct_27.call, which is unbounded: it
 	// calls functions.join, which is unbounded: it calls Io.Writer.writeAll,
 	// which is unbounded: it loops.
-	zigoArgs := &struct {
+	zigoArgs := struct {
 		a0    unsafe.Pointer
 		a0Len uintptr
 		a1    unsafe.Pointer
@@ -276,20 +318,20 @@ func Join(a, b, c, d string, out []byte) (uint, error) {
 		a5    unsafe.Pointer
 		r     uint
 	}{
-		a0:    unsafe.Pointer(unsafe.StringData(a)),
+		a0:    zig.Heap(unsafe.Pointer(unsafe.StringData(a))),
 		a0Len: uintptr(len(a)),
-		a1:    unsafe.Pointer(unsafe.StringData(b)),
+		a1:    zig.Heap(unsafe.Pointer(unsafe.StringData(b))),
 		a1Len: uintptr(len(b)),
-		a2:    unsafe.Pointer(unsafe.StringData(c)),
+		a2:    zig.Heap(unsafe.Pointer(unsafe.StringData(c))),
 		a2Len: uintptr(len(c)),
-		a3:    unsafe.Pointer(unsafe.StringData(d)),
+		a3:    zig.Heap(unsafe.Pointer(unsafe.StringData(d))),
 		a3Len: uintptr(len(d)),
-		a4:    unsafe.Pointer(unsafe.SliceData(out)),
+		a4:    zig.Heap(unsafe.Pointer(unsafe.SliceData(out))),
 		a4Len: uintptr(len(out)),
 		a5:    unsafe.Pointer(&zigoOut),
 	}
-	zigoLib.Call1(__zigo__.Fn_join, zig.Ptr(unsafe.Pointer(zigoArgs)))
-	runtime.KeepAlive(zigoArgs)
+	zigoLib.CallBlock(__zigo__.Fn_join, unsafe.Pointer(&zigoArgs))
+	runtime.KeepAlive(&zigoArgs)
 	return zigoOut, zig.ErrorNamed(uintptr(zigoArgs.r))
 }
 
@@ -306,7 +348,19 @@ func MakeRect(min, max Point, id uint64) (Rect, error) {
 		return zigoOut, zig.ErrUnsupported
 	}
 	// Fast path: zigo proved it bounded.
-	zigoR := zigoLib.Fast4(__zigo__.Fn_makeRect, zig.Ptr(unsafe.Pointer(&min)), zig.Ptr(unsafe.Pointer(&max)), uintptr(id), zig.Ptr(unsafe.Pointer(&zigoOut)))
+	zigoCall := struct {
+		a0 uintptr
+		a1 uintptr
+		a2 uintptr
+		a3 unsafe.Pointer
+		_  [2]uintptr
+	}{
+		a0: zig.Ptr(unsafe.Pointer(&min)),
+		a1: zig.Ptr(unsafe.Pointer(&max)),
+		a2: uintptr(id),
+		a3: unsafe.Pointer(&zigoOut),
+	}
+	zigoR := zigoLib.FastArgs(__zigo__.Fn_makeRect, unsafe.Pointer(&zigoCall))
 	runtime.KeepAlive(&min)
 	runtime.KeepAlive(&max)
 	return zigoOut, zig.ErrorNamed(zigoR)
@@ -321,7 +375,7 @@ func Names(zigoOut_, zig_, unsafe_, arg3, maxDepth, nil_ uint32) (uint32, error)
 		return zigoOut, zig.ErrUnsupported
 	}
 	// Fast path: zigo proved it bounded.
-	zigoArgs := &struct {
+	zigoArgs := struct {
 		a0 uint32
 		a1 uint32
 		a2 uint32
@@ -339,8 +393,8 @@ func Names(zigoOut_, zig_, unsafe_, arg3, maxDepth, nil_ uint32) (uint32, error)
 		a5: nil_,
 		a6: unsafe.Pointer(&zigoOut),
 	}
-	zigoLib.Fast1(__zigo__.Fn_names, zig.Ptr(unsafe.Pointer(zigoArgs)))
-	runtime.KeepAlive(zigoArgs)
+	zigoLib.FastBlock(__zigo__.Fn_names, unsafe.Pointer(&zigoArgs))
+	runtime.KeepAlive(&zigoArgs)
 	return zigoOut, zig.ErrorNamed(uintptr(zigoArgs.r))
 }
 
@@ -357,7 +411,15 @@ func Not(value bool) (bool, error) {
 		return zigoOut, zig.ErrUnsupported
 	}
 	// Fast path: zigo proved it bounded.
-	zigoR := zigoLib.Fast2(__zigo__.Fn_not, zig.Bool(value), zig.Ptr(unsafe.Pointer(&zigoOut)))
+	zigoCall := struct {
+		a0 uintptr
+		a1 unsafe.Pointer
+		_  [4]uintptr
+	}{
+		a0: zig.Bool(value),
+		a1: unsafe.Pointer(&zigoOut),
+	}
+	zigoR := zigoLib.FastArgs(__zigo__.Fn_not, unsafe.Pointer(&zigoCall))
 	return zigoOut, zig.ErrorNamed(zigoR)
 }
 
@@ -375,7 +437,15 @@ func OppositeLevel(level Level) (Level, error) {
 		return zigoOut, zig.ErrUnsupported
 	}
 	// Fast path: zigo proved it bounded.
-	zigoR := zigoLib.Fast2(__zigo__.Fn_oppositeLevel, uintptr(level), zig.Ptr(unsafe.Pointer(&zigoOut)))
+	zigoCall := struct {
+		a0 uintptr
+		a1 unsafe.Pointer
+		_  [4]uintptr
+	}{
+		a0: uintptr(level),
+		a1: unsafe.Pointer(&zigoOut),
+	}
+	zigoR := zigoLib.FastArgs(__zigo__.Fn_oppositeLevel, unsafe.Pointer(&zigoCall))
 	return zigoOut, zig.ErrorNamed(zigoR)
 }
 
@@ -393,7 +463,15 @@ func ReadOptional(n *uint64) (uint64, error) {
 		return zigoOut, zig.ErrUnsupported
 	}
 	// Fast path: zigo proved it bounded.
-	zigoR := zigoLib.Fast2(__zigo__.Fn_readOptional, zig.Ptr(unsafe.Pointer(n)), zig.Ptr(unsafe.Pointer(&zigoOut)))
+	zigoCall := struct {
+		a0 uintptr
+		a1 unsafe.Pointer
+		_  [4]uintptr
+	}{
+		a0: zig.Ptr(unsafe.Pointer(n)),
+		a1: unsafe.Pointer(&zigoOut),
+	}
+	zigoR := zigoLib.FastArgs(__zigo__.Fn_readOptional, unsafe.Pointer(&zigoCall))
 	runtime.KeepAlive(n)
 	return zigoOut, zig.ErrorNamed(zigoR)
 }
@@ -405,7 +483,15 @@ func Small(n int8) (int8, error) {
 		return zigoOut, zig.ErrUnsupported
 	}
 	// Fast path: zigo proved it bounded.
-	zigoR := zigoLib.Fast2(__zigo__.Fn_small, uintptr(n), zig.Ptr(unsafe.Pointer(&zigoOut)))
+	zigoCall := struct {
+		a0 uintptr
+		a1 unsafe.Pointer
+		_  [4]uintptr
+	}{
+		a0: uintptr(n),
+		a1: unsafe.Pointer(&zigoOut),
+	}
+	zigoR := zigoLib.FastArgs(__zigo__.Fn_small, unsafe.Pointer(&zigoCall))
 	return zigoOut, zig.ErrorNamed(zigoR)
 }
 
@@ -419,7 +505,17 @@ func Sum(text string) (int64, error) {
 	}
 	// Regular path: on linux/amd64, it calls functions.sum, which is
 	// unbounded: it loops.
-	zigoR := zigoLib.Call3(__zigo__.Fn_sum, zig.Ptr(unsafe.Pointer(unsafe.StringData(text))), uintptr(len(text)), zig.Ptr(unsafe.Pointer(&zigoOut)))
+	zigoCall := struct {
+		a0 uintptr
+		a1 uintptr
+		a2 unsafe.Pointer
+		_  [3]uintptr
+	}{
+		a0: zig.Ptr(unsafe.Pointer(unsafe.StringData(text))),
+		a1: uintptr(len(text)),
+		a2: unsafe.Pointer(&zigoOut),
+	}
+	zigoR := zigoLib.CallArgs(__zigo__.Fn_sum, unsafe.Pointer(&zigoCall))
 	runtime.KeepAlive(text)
 	return zigoOut, zig.ErrorNamed(zigoR)
 }
@@ -431,6 +527,14 @@ func Toggle(flags uint16) (uint16, error) {
 		return zigoOut, zig.ErrUnsupported
 	}
 	// Fast path: zigo proved it bounded.
-	zigoR := zigoLib.Fast2(__zigo__.Fn_toggle, uintptr(flags), zig.Ptr(unsafe.Pointer(&zigoOut)))
+	zigoCall := struct {
+		a0 uintptr
+		a1 unsafe.Pointer
+		_  [4]uintptr
+	}{
+		a0: uintptr(flags),
+		a1: unsafe.Pointer(&zigoOut),
+	}
+	zigoR := zigoLib.FastArgs(__zigo__.Fn_toggle, unsafe.Pointer(&zigoCall))
 	return zigoOut, zig.ErrorNamed(zigoR)
 }

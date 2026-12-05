@@ -268,7 +268,7 @@ func BlobClose(pBlob unsafe.Pointer) int32 {
 func BlobOpen(db unsafe.Pointer, zDb unsafe.Pointer, zTable unsafe.Pointer, zColumn unsafe.Pointer, iRow int64, wrFlag int32, ppBlob unsafe.Pointer) int32 {
 	// Regular path: on linux/amd64, it calls sqlite3_blob_open, which is
 	// unbounded: it calls through a register or memory.
-	zigoArgs := &struct {
+	zigoArgs := struct {
 		a0 unsafe.Pointer
 		a1 unsafe.Pointer
 		a2 unsafe.Pointer
@@ -278,16 +278,16 @@ func BlobOpen(db unsafe.Pointer, zDb unsafe.Pointer, zTable unsafe.Pointer, zCol
 		a6 unsafe.Pointer
 		r  int32
 	}{
-		a0: db,
-		a1: zDb,
-		a2: zTable,
-		a3: zColumn,
+		a0: zig.Heap(db),
+		a1: zig.Heap(zDb),
+		a2: zig.Heap(zTable),
+		a3: zig.Heap(zColumn),
 		a4: iRow,
 		a5: wrFlag,
-		a6: ppBlob,
+		a6: zig.Heap(ppBlob),
 	}
-	zigoLib.Call1(__zigo__.Fn_sqlite3_blob_open, zig.Ptr(unsafe.Pointer(zigoArgs)))
-	runtime.KeepAlive(zigoArgs)
+	zigoLib.CallBlock(__zigo__.Fn_sqlite3_blob_open, unsafe.Pointer(&zigoArgs))
+	runtime.KeepAlive(&zigoArgs)
 	return zigoArgs.r
 }
 
@@ -691,7 +691,7 @@ func CreateFilename(zDatabase unsafe.Pointer, zJournal unsafe.Pointer, zWal unsa
 func CreateFunction(db unsafe.Pointer, zFunc unsafe.Pointer, nArg int32, enc int32, p unsafe.Pointer, xSFunc unsafe.Pointer, xStep unsafe.Pointer, xFinal unsafe.Pointer) int32 {
 	// Regular path: on linux/amd64, it calls sqlite3_create_function, which is
 	// unbounded: it calls through a register or memory.
-	zigoArgs := &struct {
+	zigoArgs := struct {
 		a0 unsafe.Pointer
 		a1 unsafe.Pointer
 		a2 int32
@@ -702,17 +702,17 @@ func CreateFunction(db unsafe.Pointer, zFunc unsafe.Pointer, nArg int32, enc int
 		a7 unsafe.Pointer
 		r  int32
 	}{
-		a0: db,
-		a1: zFunc,
+		a0: zig.Heap(db),
+		a1: zig.Heap(zFunc),
 		a2: nArg,
 		a3: enc,
-		a4: p,
-		a5: xSFunc,
-		a6: xStep,
-		a7: xFinal,
+		a4: zig.Heap(p),
+		a5: zig.Heap(xSFunc),
+		a6: zig.Heap(xStep),
+		a7: zig.Heap(xFinal),
 	}
-	zigoLib.Call1(__zigo__.Fn_sqlite3_create_function, zig.Ptr(unsafe.Pointer(zigoArgs)))
-	runtime.KeepAlive(zigoArgs)
+	zigoLib.CallBlock(__zigo__.Fn_sqlite3_create_function, unsafe.Pointer(&zigoArgs))
+	runtime.KeepAlive(&zigoArgs)
 	return zigoArgs.r
 }
 
@@ -720,7 +720,7 @@ func CreateFunction(db unsafe.Pointer, zFunc unsafe.Pointer, nArg int32, enc int
 func CreateFunction16(db unsafe.Pointer, zFunctionName unsafe.Pointer, nArg int32, eTextRep int32, p unsafe.Pointer, xSFunc unsafe.Pointer, xStep unsafe.Pointer, xFinal unsafe.Pointer) int32 {
 	// Regular path: on linux/amd64, it calls sqlite3_create_function16, which
 	// is unbounded: it calls through a register or memory.
-	zigoArgs := &struct {
+	zigoArgs := struct {
 		a0 unsafe.Pointer
 		a1 unsafe.Pointer
 		a2 int32
@@ -731,17 +731,17 @@ func CreateFunction16(db unsafe.Pointer, zFunctionName unsafe.Pointer, nArg int3
 		a7 unsafe.Pointer
 		r  int32
 	}{
-		a0: db,
-		a1: zFunctionName,
+		a0: zig.Heap(db),
+		a1: zig.Heap(zFunctionName),
 		a2: nArg,
 		a3: eTextRep,
-		a4: p,
-		a5: xSFunc,
-		a6: xStep,
-		a7: xFinal,
+		a4: zig.Heap(p),
+		a5: zig.Heap(xSFunc),
+		a6: zig.Heap(xStep),
+		a7: zig.Heap(xFinal),
 	}
-	zigoLib.Call1(__zigo__.Fn_sqlite3_create_function16, zig.Ptr(unsafe.Pointer(zigoArgs)))
-	runtime.KeepAlive(zigoArgs)
+	zigoLib.CallBlock(__zigo__.Fn_sqlite3_create_function16, unsafe.Pointer(&zigoArgs))
+	runtime.KeepAlive(&zigoArgs)
 	return zigoArgs.r
 }
 
@@ -750,7 +750,7 @@ func CreateFunctionV2(db unsafe.Pointer, zFunc unsafe.Pointer, nArg int32, enc i
 	// Regular path: on linux/amd64, it calls sqlite3_create_function_v2, which
 	// is unbounded: it calls createFunctionApi, which is unbounded: it calls
 	// through a register or memory.
-	zigoArgs := &struct {
+	zigoArgs := struct {
 		a0 unsafe.Pointer
 		a1 unsafe.Pointer
 		a2 int32
@@ -762,18 +762,18 @@ func CreateFunctionV2(db unsafe.Pointer, zFunc unsafe.Pointer, nArg int32, enc i
 		a8 unsafe.Pointer
 		r  int32
 	}{
-		a0: db,
-		a1: zFunc,
+		a0: zig.Heap(db),
+		a1: zig.Heap(zFunc),
 		a2: nArg,
 		a3: enc,
-		a4: p,
-		a5: xSFunc,
-		a6: xStep,
-		a7: xFinal,
-		a8: xDestroy,
+		a4: zig.Heap(p),
+		a5: zig.Heap(xSFunc),
+		a6: zig.Heap(xStep),
+		a7: zig.Heap(xFinal),
+		a8: zig.Heap(xDestroy),
 	}
-	zigoLib.Call1(__zigo__.Fn_sqlite3_create_function_v2, zig.Ptr(unsafe.Pointer(zigoArgs)))
-	runtime.KeepAlive(zigoArgs)
+	zigoLib.CallBlock(__zigo__.Fn_sqlite3_create_function_v2, unsafe.Pointer(&zigoArgs))
+	runtime.KeepAlive(&zigoArgs)
 	return zigoArgs.r
 }
 
@@ -805,7 +805,7 @@ func CreateWindowFunction(db unsafe.Pointer, zFunc unsafe.Pointer, nArg int32, e
 	// Regular path: on linux/amd64, it calls sqlite3_create_window_function,
 	// which is unbounded: it calls createFunctionApi, which is unbounded: it
 	// calls through a register or memory.
-	zigoArgs := &struct {
+	zigoArgs := struct {
 		a0 unsafe.Pointer
 		a1 unsafe.Pointer
 		a2 int32
@@ -818,19 +818,19 @@ func CreateWindowFunction(db unsafe.Pointer, zFunc unsafe.Pointer, nArg int32, e
 		a9 unsafe.Pointer
 		r  int32
 	}{
-		a0: db,
-		a1: zFunc,
+		a0: zig.Heap(db),
+		a1: zig.Heap(zFunc),
 		a2: nArg,
 		a3: enc,
-		a4: p,
-		a5: xStep,
-		a6: xFinal,
-		a7: xValue,
-		a8: xInverse,
-		a9: xDestroy,
+		a4: zig.Heap(p),
+		a5: zig.Heap(xStep),
+		a6: zig.Heap(xFinal),
+		a7: zig.Heap(xValue),
+		a8: zig.Heap(xInverse),
+		a9: zig.Heap(xDestroy),
 	}
-	zigoLib.Call1(__zigo__.Fn_sqlite3_create_window_function, zig.Ptr(unsafe.Pointer(zigoArgs)))
-	runtime.KeepAlive(zigoArgs)
+	zigoLib.CallBlock(__zigo__.Fn_sqlite3_create_window_function, unsafe.Pointer(&zigoArgs))
+	runtime.KeepAlive(&zigoArgs)
 	return zigoArgs.r
 }
 
@@ -2061,7 +2061,7 @@ func SystemErrno(db unsafe.Pointer) int32 {
 func TableColumnMetadata(db unsafe.Pointer, zDbName unsafe.Pointer, zTableName unsafe.Pointer, zColumnName unsafe.Pointer, pzDataType unsafe.Pointer, pzCollSeq unsafe.Pointer, pNotNull *int32, pPrimaryKey *int32, pAutoinc *int32) int32 {
 	// Regular path: on linux/amd64, it calls sqlite3_table_column_metadata,
 	// which is unbounded: it calls through a register or memory.
-	zigoArgs := &struct {
+	zigoArgs := struct {
 		a0 unsafe.Pointer
 		a1 unsafe.Pointer
 		a2 unsafe.Pointer
@@ -2073,18 +2073,18 @@ func TableColumnMetadata(db unsafe.Pointer, zDbName unsafe.Pointer, zTableName u
 		a8 *int32
 		r  int32
 	}{
-		a0: db,
-		a1: zDbName,
-		a2: zTableName,
-		a3: zColumnName,
-		a4: pzDataType,
-		a5: pzCollSeq,
-		a6: pNotNull,
-		a7: pPrimaryKey,
-		a8: pAutoinc,
+		a0: zig.Heap(db),
+		a1: zig.Heap(zDbName),
+		a2: zig.Heap(zTableName),
+		a3: zig.Heap(zColumnName),
+		a4: zig.Heap(pzDataType),
+		a5: zig.Heap(pzCollSeq),
+		a6: (*int32)(zig.Heap(unsafe.Pointer(pNotNull))),
+		a7: (*int32)(zig.Heap(unsafe.Pointer(pPrimaryKey))),
+		a8: (*int32)(zig.Heap(unsafe.Pointer(pAutoinc))),
 	}
-	zigoLib.Call1(__zigo__.Fn_sqlite3_table_column_metadata, zig.Ptr(unsafe.Pointer(zigoArgs)))
-	runtime.KeepAlive(zigoArgs)
+	zigoLib.CallBlock(__zigo__.Fn_sqlite3_table_column_metadata, unsafe.Pointer(&zigoArgs))
+	runtime.KeepAlive(&zigoArgs)
 	return zigoArgs.r
 }
 

@@ -10,11 +10,11 @@ import (
 )
 
 // callOn runs the function at address fn on stack s.
-func (l *Library) callOn(s *stack, fn, a0, a1, a2, a3, a4, a5 uintptr) (r, panicked uintptr) {
+func (l *Library) callOn(s *stack, fn uintptr, a *callArgs) (r, panicked uintptr) {
 	if tl := l.image.ThreadLocals; tl != nil {
-		return callInSyscallThreadLocals(fn, a0, a1, a2, a3, a4, a5, s.top, s.prepareThreadLocals(tl, l.mem))
+		return callInSyscallThreadLocals(fn, a, s.top, s.prepareThreadLocals(tl, l.mem))
 	}
-	return callInSyscall(fn, a0, a1, a2, a3, a4, a5, s.top)
+	return callInSyscall(fn, a, s.top)
 }
 
 // canFastCall reports whether fast calls into the library work. Otherwise
@@ -22,11 +22,11 @@ func (l *Library) callOn(s *stack, fn, a0, a1, a2, a3, a4, a5 uintptr) (r, panic
 func (l *Library) canFastCall() bool { return l.image.ThreadLocals == nil || fastThreadLocals() }
 
 // fastCallOn is callOn for fast calls.
-func (l *Library) fastCallOn(s *stack, fn, a0, a1, a2, a3, a4, a5 uintptr) (r, panicked uintptr) {
+func (l *Library) fastCallOn(s *stack, fn uintptr, a *callArgs) (r, panicked uintptr) {
 	if tl := l.image.ThreadLocals; tl != nil {
-		return ccallThreadLocalsUnblockedArch(fn, a0, a1, a2, a3, a4, a5, s.top, s.prepareThreadLocals(tl, l.mem))
+		return ccallThreadLocalsUnblockedArch(fn, a, s.top, s.prepareThreadLocals(tl, l.mem))
 	}
-	return ccall(fn, a0, a1, a2, a3, a4, a5, s.top)
+	return ccallArgs(fn, a, s.top)
 }
 
 // checkThreadLocals reports a problem with an image's threadlocal variables.
@@ -66,10 +66,13 @@ func (s *stack) prepareThreadLocals(tl *ThreadLocals, image []byte) uintptr {
 // variant that leaves signals alone where that is safe.
 func ccallThreadLocals(fn, a0, a1, a2, a3, a4, a5, stack, tp uintptr) (r, panicked uintptr)
 
+// callInSyscallThreadLocals is like callInSyscall.
+//
 //go:nosplit
-func callInSyscallThreadLocals(fn, a0, a1, a2, a3, a4, a5, top, tp uintptr) (r, panicked uintptr) {
+//go:norace
+func callInSyscallThreadLocals(fn uintptr, a *callArgs, top, tp uintptr) (r, panicked uintptr) {
 	entersyscall()
-	r, panicked = ccallThreadLocalsArch(fn, a0, a1, a2, a3, a4, a5, top, tp)
+	r, panicked = ccallThreadLocalsArch(fn, a[0], a[1], a[2], a[3], a[4], a[5], top, tp)
 	exitsyscall()
 	return r, panicked
 }
