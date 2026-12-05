@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -99,23 +100,40 @@ func TestExamplesUpToDate(t *testing.T) {
 				t.Fatal(err)
 			}
 			out := t.TempDir()
-			if c.importPath, err = packageImportPath(dir); err != nil {
-				t.Fatal(err)
-			}
-			input := c.input
+			// Examples run zigo in their own directory, and sqlite/lib in
+			// this module's.
+			base := "."
 			if strings.HasPrefix(dir, "examples") {
-				input = filepath.Join(dir, input)
-				if c.add != "" {
-					c.add = filepath.Join(dir, c.add)
+				base = dir
+			}
+			jobs := c.jobs
+			for i := range jobs {
+				j := &jobs[i]
+				real := filepath.Join(base, j.out)
+				if j.importPath, err = packageImportPath(real); err != nil {
+					t.Fatal(err)
+				}
+				rel, err := filepath.Rel(dir, real)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if j.pkg == "" {
+					j.pkg = filepath.Base(real)
+				}
+				j.out = filepath.Join(out, rel)
+				if name != "modules" {
+					j.input = filepath.Join(base, j.input)
+					if j.add != "" {
+						j.add = filepath.Join(base, j.add)
+					}
 				}
 			}
 			if name == "modules" {
 				// zigo uses the current directory's build.zig.
-				input = c.input
 				t.Chdir(dir)
 			}
 			start := time.Now()
-			if err := generate(input, out, filepath.Base(dir), c.options, false); err != nil {
+			if err := generateAll(jobs, false); err != nil {
 				t.Fatal(err)
 			}
 			t.Chdir(root)
@@ -145,12 +163,15 @@ func TestExamplesUpToDate(t *testing.T) {
 				t.Fatal(err)
 			}
 			// Files that are no longer generated must go.
-			err = filepath.WalkDir(filepath.Join(dir, implDir), func(path string, d os.DirEntry, err error) error {
-				if err != nil || d.IsDir() {
+			err = filepath.WalkDir(dir, func(path string, d os.DirEntry, err error) error {
+				if err != nil || d.IsDir() && (d.Name() == "zig-pkg" || d.Name() == ".zig-cache") {
+					if err == nil {
+						err = filepath.SkipDir
+					}
 					return err
 				}
 				rel, err := filepath.Rel(dir, path)
-				if err != nil {
+				if err != nil || d.IsDir() || !slices.Contains(strings.Split(filepath.ToSlash(rel), "/"), implDir) {
 					return err
 				}
 				if _, err := os.Stat(filepath.Join(out, rel)); err != nil {
@@ -178,6 +199,7 @@ var peakMemoryBudget = map[string]int64{
 	"xxh64":       512 << 20,
 	"io":          512 << 20,
 	"tasks":       512 << 20,
+	"shared":      512 << 20,
 	"words":       512 << 20,
 	"libc":        640 << 20,  // 430 MiB cold, building compiler-rt and libc
 	"modules":     2560 << 20, // 1.7 GiB cold on Linux, where Zig compiles its build system

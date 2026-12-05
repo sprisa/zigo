@@ -246,14 +246,14 @@ func setPos(e ast.Expr, pos token.Pos) {
 
 // platformSource is the Go file for one platform's image, whose exports have
 // its addresses. all has what every platform has in common. at is where the
-// tables start in its data file.
-func platformSource(zigVersion, importPath, lib string, t target, img *image, exports, all []export, at tableOffsets) ([]byte, error) {
+// tables start in its data file. runtime is the runtime's import path.
+func platformSource(zigVersion, runtime, lib string, t target, img *image, exports, all []export, at tableOffsets) ([]byte, error) {
 	s := newSource()
 	s.header(zigVersion, lib)
 	s.comment("go:build " + t.goos + " && " + t.goarch)
 	s.blank()
 	return s.print(implDir, func() []ast.Decl {
-		imports := s.importDecl([]string{"_ embed"}, []string{runtimePath(importPath)})
+		imports := s.importDecl([]string{"_ embed"}, []string{runtime})
 		s.blank()
 		data := s.varDecl(s.comment("go:embed "+dataFile(t)), "data", ident("string"), nil)
 		s.blank()
@@ -367,13 +367,13 @@ func buildConstraint(list []target) string {
 }
 
 // otherSource is the Go file for platforms the library was not built for.
-func otherSource(zigVersion, importPath, lib string, built []target, exports []export) ([]byte, error) {
+func otherSource(zigVersion, runtime, lib string, built []target, exports []export) ([]byte, error) {
 	s := newSource()
 	s.header(zigVersion, lib)
 	s.comment("go:build !(" + buildConstraint(built) + ")")
 	s.blank()
 	return s.print(implDir, func() []ast.Decl {
-		imports := s.importDecl([]string{runtimePath(importPath)})
+		imports := s.importDecl([]string{runtime})
 		s.blank()
 		img := s.varDecl(s.comment("Image is nil: the library does not support this platform, and calls",
 			"panic with zig.ErrUnsupported."), "Image", &ast.StarExpr{X: selector("zig", "Image")}, nil)
@@ -388,9 +388,10 @@ func otherSource(zigVersion, importPath, lib string, built []target, exports []e
 	})
 }
 
-// wrapperSource is the Go file with a function per export.
-// types are the types nameTypes returned.
-func wrapperSource(zigVersion, pkg, importPath, lib string, exports []export, types []*cType, skips []skipped, docs libraryDocs, trim string) ([]byte, error) {
+// wrapperSource is the Go file with a function per export, in the package at
+// importPath, which uses the runtime at runtime. types are the types
+// nameTypes returned.
+func wrapperSource(zigVersion, pkg, importPath, runtime, lib string, exports []export, types []*cType, skips []skipped, docs libraryDocs, trim string) ([]byte, error) {
 	s := newSource()
 	s.header(zigVersion, lib)
 	if len(skips) > 0 {
@@ -431,7 +432,7 @@ func wrapperSource(zigVersion, pkg, importPath, lib string, exports []export, ty
 		} else if hasRows || slices.ContainsFunc(exports, export.hasOut) {
 			std = append(std, "unsafe")
 		}
-		decls := []ast.Decl{s.importDecl(std, []string{importPath + "/" + implDir, runtimePath(importPath)})}
+		decls := []ast.Decl{s.importDecl(std, []string{importPath + "/" + implDir, runtime})}
 		s.blank()
 		doc := s.comment("zigoLib is the Zig library, loaded on its first call. zigoLib.Available",
 			"reports whether this platform supports it.")

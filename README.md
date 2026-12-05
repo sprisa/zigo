@@ -73,6 +73,28 @@ The images are committed so that building your package needs only Go, as `go:emb
 
 Each package holds one zigo library. `zigoLib.Available()` reports whether the current platform supports it.
 
+### Several libraries
+
+To generate several libraries together, give zigo all of them:
+
+```go
+//go:generate go run github.com/sprisa/zigo clonefile/go.zig clonetree/go.zig
+```
+
+Each library's package is the directory of its file, or its project's directory, unless `-o` says otherwise. Its name is the one that the package's Go files have, or the directory's. Flags before the first library are for all of them, and flags after a library are only for it:
+
+```go
+//go:generate go run github.com/sprisa/zigo -O ReleaseFast core/core.zig -fast hash* extra/extra.zig
+```
+
+The libraries share one copy of zigo's runtime, in `__zigo__/zig` in the deepest directory that has all of their packages, which must be in one Go module. It has what any of them uses. In a program, that saves 10–13 KB for each library after the first, their calls share one pool of Zig stacks, and their `Panic` types are the same type. Each library still has its own image, types and errors.
+
+- **`-stack`, `-keep` and `-stats` are for every library**, so they go before the first. The libraries share their stacks, so they have the same size.
+- **Generate libraries that share a runtime in one command.** A library that zigo generates on its own gets its own copy, as before. zigo stops, rather than replace a runtime that a library from another command uses: one with a generated `zigo.go` in the runtime's directory, or under it.
+- **If one library fails to build, zigo writes none of them.**
+
+[examples/shared](examples/shared) tests this.
+
 ### Functions
 
 Every `pub fn` in the file becomes a Go function. The file does not need to import `zigo`, so other Zig code can use it too. To choose what Go gets, give zigo a small file for Go, which makes functions from others `pub`:
@@ -219,14 +241,14 @@ This is also how to use C: list its source files in `build.zig`, as [sqlite/lib]
 
 | Flag | Default | Meaning |
 | --- | --- | --- |
-| `-o` | `.` | Output Go package directory |
-| `-pkg` | `$GOPACKAGE` | Go package name |
+| `-o` | `.` | Output Go package directory. With [several libraries](#several-libraries), each one's default is its own directory. |
+| `-pkg` | `$GOPACKAGE` | Go package name. With several libraries, each one's default is the name that its package's Go files have. |
 | `-importpath` | from `go.mod` | The output package's import path |
 | `-O` | `ReleaseSafe` | Zig optimize mode. `ReleaseSafe` keeps bounds and overflow checks, which become Go panics. |
 | `-export` | | Only `pub` and exported functions whose names start with this prefix become Go functions |
 | `-trim` | | Prefix to remove from Zig names, so `-trim ct_` turns `ct_walk` into `Walk` |
 | `-lib` | `lib/*.a` | Build mode: the static library the build installs, as a pattern under its prefix |
-| `-stack` | `1M` | The size of the stacks the library runs on, such as `256K` or `8M`. They take up memory only as they are used. |
+| `-stack` | `1M` | The size of the stacks the library runs on, such as `256K` or `8M`. They take up memory only as they are used. It is for every library, so it goes before the first. |
 | `-lc` | off | For single files: allow libc's C headers and `std.c`. Whether zigo links [libc](#libc) depends only on what the library uses. |
 | `-platforms` | all four | Comma-separated platforms to build for, such as `linux,darwin/arm64`. Use it for a library that does not support them all. |
 | `-add` | | Build mode: a Zig file to [add to the library](#adding-to-an-existing-library), such as one with streams |
@@ -284,7 +306,7 @@ That is because each library has its own copy of zigo's runtime. An image and it
 
 To upgrade a library to a new version of zigo, run `go generate` again.
 
-Copies cost little. Each has 42 KB of source for a typical library. Thread-locals add 16 KB, streams 8 KB, allocators and Go types 3 KB, and errors 1 KB, but only to libraries that use them, as with the code for setting up libc. In a program, each adds 10–13 KB, and its library's calls have their own stacks.
+Copies cost little. Each has 42 KB of source for a typical library. Thread-locals add 16 KB, streams 8 KB, allocators and Go types 3 KB, and errors 1 KB, but only to libraries that use them, as with the code for setting up libc. In a program, each adds 10–13 KB, and its library's calls have their own stacks. Libraries that zigo [generates together](#several-libraries) share one copy.
 
 Since every library has its own types, what they have in common does not depend on them:
 
@@ -756,6 +778,7 @@ Memory use is close to cgo's. Zig's stacks are not part of Go's heap, so they do
 | [modules](examples/modules) | A library that imports modules from its `build.zig`, and a panic in one |
 | [portable](examples/portable) | Larger stacks, and libraries with different runtimes in one program |
 | [byvalue](examples/byvalue) | Floats, structs and unions by value, and many parameters, in C and Zig |
+| [shared](examples/shared) | Two libraries generated together, which share one runtime |
 | [words](examples/words) | Private functions and types, which the package's own Go code wraps |
 | [xxh64](examples/xxh64) | XXH64 in Zig, with the API of [cespare/xxhash](https://github.com/cespare/xxhash), which uses Go assembly, and which its [bench](examples/xxh64/bench) module compares it with. On an Apple M4 Max, `Sum64` takes about the same time for 16 KiB or more, and up to 5% longer for 4 KiB. Each call costs more, so smaller data takes longer: 44 ns instead of 38 ns for 1 KiB, and 8.6 ns instead of 2.0 ns for 4 bytes. Small `Digest` hashes make several calls, so they take up to about four times as long. While another goroutine hashes 256 MiB, a garbage collection takes 0.15 ms instead of 47 ms on macOS, and 2–3 ms instead of 49–57 ms on Linux in Docker, as hashing is split into short calls. |
 | [io](examples/io) | Functions that take a `std.Io`: a queue, locks, clocks, cancelation, and what zigo does not support |

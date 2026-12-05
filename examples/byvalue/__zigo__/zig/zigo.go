@@ -4,11 +4,11 @@
 // command and calls into it, without cgo.
 //
 // Each library has its own copy of this package, in __zigo__/zig, which the
-// zigo command writes along with the library's image. The image and the
-// runtime depend on each other's details, such as the layout of a Zig stack
-// (layout.go), so they must come from the same run of the zigo command. Their
-// own copies also let libraries from different versions of zigo share a
-// program. Copies leave out what their library does not use: the build tags
+// zigo command writes along with the library's image, unless zigo generated
+// it with others, which then share one. The image and the runtime depend on
+// each other's details, such as the layout of a Zig stack (layout.go), so
+// they must come from the same run of the zigo command. Their own copies also
+// let libraries from different versions of zigo share a program. Copies leave out what their library does not use: the build tags
 // zigo_no_threadlocals, zigo_no_libc and zigo_no_rows select the same files here.
 //
 // The command builds a library into a memory image for each supported

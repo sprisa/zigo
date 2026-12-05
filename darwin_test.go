@@ -293,10 +293,11 @@ func TestDarwinUnsafeFunctions(t *testing.T) {
 func TestDarwinSignalStack(t *testing.T) {
 	requireZigCompiler(t)
 	dir := filepath.Join("examples", "byvalue")
-	c, err := parseArgs(generateArgs(t, dir))
+	cmd, err := parseArgs(generateArgs(t, dir))
 	if err != nil {
 		t.Fatal(err)
 	}
+	c := cmd.jobs[0]
 	for _, optimize := range []string{"ReleaseSafe", "Debug"} {
 		c.optimize, c.platforms = optimize, []target{darwinAMD64, darwinARM64}
 		lib, err := buildLibrary(filepath.Join(dir, c.input), c.options, false)

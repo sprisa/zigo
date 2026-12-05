@@ -14,7 +14,7 @@ import (
 
 func TestPlatformSourceLayout(t *testing.T) {
 	img := &image{memSize: 4096, auxvOffset: -1, segments: []segment{{start: 0, end: 4096, size: 16}}}
-	src, err := platformSource("0.17.1", "example.com/lib", "lib.zig", linuxARM64, img, []export{{name: "f", addr: 64}}, nil,
+	src, err := platformSource("0.17.1", runtimePath("example.com/lib"), "lib.zig", linuxARM64, img, []export{{name: "f", addr: 64}}, nil,
 		tableOffsets{relocs: 16, imports: 18, symbols: 20})
 	if err != nil {
 		t.Fatal(err)
@@ -42,7 +42,7 @@ func TestWrapperSourceLayout(t *testing.T) {
 			result:          &goType{kind: kindInt, name: "uint64", size: 8}},
 		{name: "d_some", fastOn: map[string]bool{"linux/arm64": true, "darwin/amd64": false}, unboundedReason: "on darwin/amd64, it loops"},
 	}
-	src, err := wrapperSource("0.17.1", "lib", "example.com/lib", "lib.zig", exports, nil, nil, libraryDocs{}, "")
+	src, err := wrapperSource("0.17.1", "lib", "example.com/lib", runtimePath("example.com/lib"), "lib.zig", exports, nil, nil, libraryDocs{}, "")
 	if err != nil {
 		t.Fatal(err)
 	}
