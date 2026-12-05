@@ -144,7 +144,7 @@ func Clone(src, dst string) error
 | `fn f(path: []const u8) !void` | `func F(path string) error` |
 | `fn f(path: []const u8) !T` | `func F(path string) (T, error)` |
 
-The Go function's parameters have the same names. [Types](#types) lists the rest, such as structs, and how zigo provides [allocators](#allocators). zigo skips functions that it cannot call yet, such as those that are generic or inline, or use tagged unions. `zigo.go` lists them, with the reason. [examples/values](examples/values) shows the main types, and [tests/functions](tests/functions) and [tests/values](tests/values) test all of this.
+The Go function's parameters have the same names. [Types](#types) lists the rest, such as structs, and how zigo provides [allocators](#allocators). zigo skips functions that it cannot call yet, such as those that are generic or inline, or use tagged unions. `zigo.go` lists them, with the reason and [what to do instead](#skipped-functions). [examples/values](examples/values) shows the main types, and [tests/functions](tests/functions) and [tests/values](tests/values) test all of this.
 
 - **Each error has a constant**, such as `ErrWrongType` for `error.WrongType`, if its name can be part of one. That includes errors that only some platforms have. `errors.Is(err, ErrWrongType)` finds it, and so does `errors.Is(err, Error("WrongType"))`, which also works for functions that return `anyerror`, as those have no list of errors. Together, the constants are all the errors that the library can return, other than those, including from [streams](#streams-and-bulk-input). `Error` is a string type, so a `switch` can use them as well.
 - **Some errors match Go's too**, by name: `FileNotFound` is `fs.ErrNotExist`, `PathAlreadyExists` is `fs.ErrExist`, `AccessDenied` and `PermissionDenied` are `fs.ErrPermission`, and `OperationUnsupported` is `errors.ErrUnsupported`. These are the names that Zig's standard library uses. A Zig error is only a name, so a match does not say where an error came from. Other code can use the same name for something else, and so can Zig's standard library, which also returns `AccessDenied` for mapping a file that is busy. Use the constants to tell errors apart. Which errors match can grow.
@@ -557,6 +557,27 @@ Calls with floats, with structs, or that need more than 6 registers go through a
 zigo reads signatures from a Debug build of the library, because debug info from optimized code can leave out parameters. The images themselves are built with `-O`.
 
 Zig must not keep a pointer to Go memory after the call returns. zigo keeps arguments alive and in place for the duration of the call, and moves any buffer that would live on a goroutine stack to the heap, because goroutine stacks can move. They cannot during a call without a `std.Io`, but a result can point into what the call was given, which must not move until Go has copied the result. What only zigo uses, such as the memory for a result, stays on the stack.
+
+### Skipped functions
+
+`go generate` prints each function that zigo skips, and `zigo.go` lists them. The reason says what to do instead. The most common:
+
+| Reason | What to do |
+| --- | --- |
+| It is generic, or `inline` | Add a `pub fn` with concrete types that calls it |
+| An integer of more than 64 bits, or a float other than `f32` and `f64` | Use one that Go has |
+| A pointer in a struct, slice or result | Take it as a parameter of its own, or use a slice or an index |
+| A tagged or packed union | Use an `extern union`, or a pointer to it |
+| `@Vector`, or an array of no elements | Use an array, or leave it out |
+| `[:0]const u8`, or another slice with a sentinel | Take a slice without one, and copy it in Zig, with `std.posix.toPosixPath` or `allocator.dupeSentinel` |
+| A slice with `align` | Take one without, and copy it to aligned memory in Zig if it must be |
+| `std.Io` or an allocator in a struct | Take it as a parameter of its own |
+| What it allocates could outlast the call | Use an allocator of its own for what must last, such as `std.heap.smp_allocator` |
+| More than 12 parameters, with those that zigo adds | Pass some of them in a struct |
+| Different parameters on different platforms | Use types of the same size everywhere, such as `u32` rather than `c_long`, or `-platforms` |
+| A struct or union by value that C passes in a way that zigo cannot | Pass a pointer to it |
+
+If the reason says that zigo's debug info is not what it expects, that is a bug in zigo. Please report it.
 
 ## Streams and bulk input
 

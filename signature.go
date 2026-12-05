@@ -205,7 +205,7 @@ func (img *image) skipUnsupported(found map[uint64]bool) {
 	for _, e := range img.exports {
 		switch {
 		case !found[e.addr]:
-			img.skipped = append(img.skipped, skipped{e.name, "no debug info for its signature"})
+			img.skipped = append(img.skipped, skipped{e.name, "no debug info for its signature; build it with debug info, such as with -g for C"})
 		case e.unsupported != "":
 			img.skipped = append(img.skipped, skipped{e.name, e.unsupported})
 		default:
@@ -233,7 +233,7 @@ func checkPlatforms(exports []export, skips []skipped, images map[string]*image)
 			// have another name for the function.
 			if t.String() == darwinARM64.String() && e.unclearStruct() {
 				reason = fmt.Sprintf("on %s, it has a packed struct, or an extern struct of one integer called bits, "+
-					"which are passed differently there, but zigo cannot tell which it is", t)
+					"which are passed differently there, but zigo cannot tell which it is; pass a pointer to it", t)
 				break
 			}
 			other, ok := images[t.String()].signatures[e.name]
@@ -244,7 +244,7 @@ func checkPlatforms(exports []export, skips []skipped, images map[string]*image)
 			case other.unsupported != "":
 				reason = fmt.Sprintf("on %s, %s", t, other.unsupported)
 			case len(other.params) == len(e.params) && (other.result == nil) == (e.result == nil) && other.shape() != e.shape():
-				reason = fmt.Sprintf("its parameters or result are different on %s", t)
+				reason = differentOn(t)
 			}
 		}
 		if reason != "" {
@@ -277,7 +277,7 @@ func origin(d *dwarf.Data, entry *dwarf.Entry) (*dwarf.Entry, error) {
 		}
 		entry = next
 	}
-	return nil, errors.New("its debug info is malformed")
+	return nil, errors.New("its debug info is not what zigo expects, which is a bug in zigo; please report it")
 }
 
 func readSignature(d *dwarf.Data, r *dwarf.Reader, entry *dwarf.Entry, e *export) error {
@@ -326,7 +326,7 @@ func readSignature(d *dwarf.Data, r *dwarf.Reader, entry *dwarf.Entry, e *export
 		name, _ := child.Val(dwarf.AttrName).(string)
 		off, ok := child.Val(dwarf.AttrType).(dwarf.Offset)
 		if !ok {
-			return fmt.Errorf("parameter %s: no type in debug info", name)
+			return fmt.Errorf("parameter %s: no type in debug info; build it with debug info, such as with -g for C", name)
 		}
 		gt, err := valueType(d, off)
 		if err != nil {
@@ -383,9 +383,16 @@ func mapType(t dwarf.Type) (goType, error) {
 	return goType{}, fmt.Errorf("type %s is not supported; pass a pointer", t)
 }
 
+// differentOn is why zigo skips a function whose parameters or result are
+// different on t.
+func differentOn(t target) string {
+	return fmt.Sprintf("its parameters or result are different on %s; use types of the same size on every platform, "+
+		"such as u32 rather than c_long, or -platforms for those that have the same", t)
+}
+
 func intType(name string, size int64, signed bool) (goType, error) {
 	if size != 1 && size != 2 && size != 4 && size != 8 {
-		return goType{}, fmt.Errorf("integer type %s of %d bytes is not supported", name, size)
+		return goType{}, fmt.Errorf("integer type %s of %d bytes is not supported; use an integer of 8, 16, 32 or 64 bits", name, size)
 	}
 	switch {
 	case name == "usize":

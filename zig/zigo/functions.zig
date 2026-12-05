@@ -500,8 +500,8 @@ fn passedCount(comptime f: std.lang.Type.Fn, comptime handles: []const type) usi
 
 /// Returns why Go cannot call a function, if it cannot.
 fn functionProblem(comptime f: std.lang.Type.Fn, comptime handles: []const type) ?[]const u8 {
-    if (f.is_generic) return "it is generic";
-    if (f.attrs.@"callconv" == .@"inline") return "it is inline";
+    if (f.is_generic) return "it is generic; add a pub fn with concrete types that calls it";
+    if (f.attrs.@"callconv" == .@"inline") return "it is inline; remove inline, or add a pub fn that calls it";
     var has_allocator = false;
     for (f.param_types, 1..) |T, i| {
         const mode = paramMode(T.?, handles);
@@ -514,7 +514,7 @@ fn functionProblem(comptime f: std.lang.Type.Fn, comptime handles: []const type)
         if (problem(Value, .write)) |reason| return "result: " ++ reason;
     }
     if (has_allocator) {
-        const why = ", which could keep memory from its allocator, but zigo frees that after the call";
+        const why = ", which could keep memory from its allocator, but zigo frees that after the call; use an allocator of its own for what must last, such as std.heap.smp_allocator";
         for (f.param_types, 1..) |T, i| {
             if (paramMode(T.?, handles) == .direct and canStore(T.?, &.{}))
                 return std.fmt.comptimePrint("parameter {d} is a {s}{s}", .{ i, @typeName(T.?), why });
@@ -526,12 +526,12 @@ fn functionProblem(comptime f: std.lang.Type.Fn, comptime handles: []const type)
     if (Value != void and resultMode(Value, hasOut(f.return_type.?)) == .direct) {
         for (f.param_types, 1..) |T, i| {
             if (isCopy(T.?, paramMode(T.?, handles)) and canPointInto(Value, Pointee(T.?).?, &.{}))
-                return std.fmt.comptimePrint("its result is a {s}, which could point into parameter {d}, but that is a copy that only lasts for the call", .{ @typeName(Value), i });
+                return std.fmt.comptimePrint("its result is a {s}, which could point into parameter {d}, but that is a copy that only lasts for the call; return a copy, made with an allocator parameter", .{ @typeName(Value), i });
         }
     }
     const n = passedCount(f, handles);
     if (n > max_params)
-        return std.fmt.comptimePrint("it needs {d} parameters, with those that zigo adds for its result and memory, but can have {d}", .{ n, max_params });
+        return std.fmt.comptimePrint("it needs {d} parameters, with those that zigo adds for its result and memory, but can have {d}; pass some of them in a struct", .{ n, max_params });
     return null;
 }
 
@@ -627,7 +627,7 @@ fn problem(comptime T: type, comptime direction: values.Direction) ?[]const u8 {
         .@"union" => |u| switch (u.layout) {
             .auto => unsupported ++ " yet; use an extern union, or a pointer to it",
             .@"extern" => null,
-            .@"packed" => unsupported,
+            .@"packed" => unsupported ++ "; use an extern union",
         },
         else => reason,
     };

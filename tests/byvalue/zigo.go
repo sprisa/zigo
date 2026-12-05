@@ -6,9 +6,10 @@
 //   - skip_aligned: parameter v: struct Aligned by value: its field a is aligned to 16 bytes, rather than 8; pass a pointer
 //   - skip_aligned_field: parameter v: struct AlignedField by value: its field a is aligned to 16 bytes, rather than 8; pass a pointer
 //   - skip_bits: parameter v: struct Bits by value: its field a is a bit-field; pass a pointer
+//   - skip_int128: parameter v: integer type __int128 of 16 bytes is not supported; use an integer of 8, 16, 32 or 64 bits
 //   - skip_long_double: result: floating-point long double of 16 bytes is not supported; pass it through a pointer
 //   - skip_packed: parameter v: struct PackedC by value: its field b is at byte 1, rather than 4 as in a normal C struct; pass a pointer
-//   - skip_platform: its parameters or result are different on linux/amd64
+//   - skip_platform: its parameters or result are different on linux/amd64; use types of the same size on every platform, such as u32 rather than c_long, or -platforms for those that have the same
 //   - skip_pointer_union: parameter v: union Pointer by value: Go's garbage collector would not see the pointer in its field p; pass a pointer
 //   - skip_va_list: parameter v: a C va_list, which Go cannot make; use a function that takes its values another way
 //   - skip_vector: parameter v: type [4]float is not supported; pass a pointer

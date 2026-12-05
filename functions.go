@@ -80,7 +80,7 @@ func readFunction(description string) (*zigFunction, error) {
 	f.types += "\x00" + strings.Join(described[:len(described)-len(r.parts)], "\x00")
 	f.types = anonymousNumber.ReplaceAllString(f.types, "")
 	if !isGoFunctionName(f.name) {
-		f.problem = fmt.Sprintf("%q does not make a Go function's name", f.name)
+		f.problem = fmt.Sprintf("%q does not make a Go function's name; give it a name of letters, digits and underscores", f.name)
 	}
 	return f, nil
 }
@@ -102,7 +102,7 @@ func addFunctions(exports []export, skips []skipped, reference *image, images ma
 		for symbol, f := range images[t.String()].functionsBySymbol {
 			if all[symbol] == nil {
 				all[symbol] = f
-				problems[symbol] = fmt.Sprintf("only some platforms have it, such as %s", t)
+				problems[symbol] = fmt.Sprintf("only some platforms have it, such as %s; declare it on every platform, or use -platforms for those that have it", t)
 			}
 		}
 	}
@@ -116,11 +116,11 @@ func addFunctions(exports []export, skips []skipped, reference *image, images ma
 			switch {
 			case problems[symbol] != "":
 			case other == nil:
-				problems[symbol] = fmt.Sprintf("it is missing on %s", t)
+				problems[symbol] = fmt.Sprintf("it is missing on %s; declare it on every platform, or use -platforms for those that have it", t)
 			case other.problem != "":
 				problems[symbol] = fmt.Sprintf("on %s, %s", t, other.problem)
 			case other.types != f.types || other.fails != f.fails || other.out != f.out || other.memory != f.memory:
-				problems[symbol] = fmt.Sprintf("its parameters or result are different on %s", t)
+				problems[symbol] = differentOn(t)
 			default:
 				f.canceled = f.canceled || other.canceled
 				for _, name := range other.errors {
@@ -173,7 +173,7 @@ func (e *export) setFunction(f *zigFunction, source sourceFunction) (problem str
 	if len(source.parameters) == len(f.params) {
 		e.parameterNames = source.parameters
 	}
-	malformed := "its debug info is malformed"
+	malformed := "its debug info is not what zigo expects, which is a bug in zigo; please report it"
 	i := 0
 	next := func() *param {
 		if i == len(e.params) {
@@ -206,7 +206,7 @@ func (e *export) setFunction(f *zigFunction, source sourceFunction) (problem str
 				return "result: " + err.Error()
 			}
 			if out.kind == kindString || out.kind == kindSlice {
-				return fmt.Sprintf("result: returning %s is not supported", out.name)
+				return fmt.Sprintf("result: returning %s is not supported; return a []const u8 or another slice, which Go gets as its own", out.name)
 			}
 			e.out = &out
 		}
@@ -232,7 +232,7 @@ func pointeeType(d *dwarf.Data, off dwarf.Offset) (goType, error) {
 	}
 	elem, ok := entry.Val(dwarf.AttrType).(dwarf.Offset)
 	if entry.Tag != dwarf.TagPointerType || !ok {
-		return goType{}, errors.New("its debug info is malformed")
+		return goType{}, errors.New("its debug info is not what zigo expects, which is a bug in zigo; please report it")
 	}
 	return valueType(d, elem)
 }

@@ -177,11 +177,11 @@ func resolveType(d *dwarf.Data, off dwarf.Offset) (dwarf.Type, *dwarf.Entry, err
 		switch entry.Tag {
 		case dwarf.TagTypedef, dwarf.TagConstType, dwarf.TagVolatileType:
 			if align, ok := entry.Val(attrAlignment).(int64); ok && entry.Tag == dwarf.TagTypedef {
-				return nil, nil, fmt.Errorf("type %s is aligned to %d bytes, which is not supported", name, align)
+				return nil, nil, fmt.Errorf("type %s is aligned to %d bytes, which is not supported; pass a pointer to it", name, align)
 			}
 			next, ok := entry.Val(dwarf.AttrType).(dwarf.Offset)
 			if !ok {
-				return nil, nil, fmt.Errorf("type %s is not supported", name)
+				return nil, nil, fmt.Errorf("type %s is not supported; pass a pointer to it", name)
 			}
 			off = next
 			continue
@@ -189,7 +189,7 @@ func resolveType(d *dwarf.Data, off dwarf.Offset) (dwarf.Type, *dwarf.Entry, err
 		t, err := d.Type(off)
 		return t, entry, err
 	}
-	return nil, nil, errors.New("its type has too many typedefs")
+	return nil, nil, errors.New("its type has too many typedefs; pass a pointer to it")
 }
 
 // readCType reads the layout of the type at off. C's rules for passing a
@@ -197,7 +197,7 @@ func resolveType(d *dwarf.Data, off dwarf.Offset) (dwarf.Type, *dwarf.Entry, err
 // that the adapters could not reproduce.
 func readCType(d *dwarf.Data, off dwarf.Offset, depth int) (*cType, error) {
 	if depth > maxByValueNesting {
-		return nil, errors.New("its type is nested too deeply")
+		return nil, errors.New("its type is nested too deeply; pass a pointer to it")
 	}
 	typ, entry, err := resolveType(d, off)
 	if err != nil {

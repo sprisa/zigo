@@ -3,8 +3,8 @@
 // zigo skipped these exported functions, whose signatures it does not
 // support yet:
 //
-//   - generic: it is generic
-//   - inlined: it is inline
+//   - generic: it is generic; add a pub fn with concrete types that calls it
+//   - inlined: it is inline; remove inline, or add a pub fn that calls it
 
 package functions
 
