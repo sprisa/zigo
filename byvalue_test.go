@@ -162,7 +162,10 @@ func TestNameTypes(t *testing.T) {
 		{name: "lib_two", params: []param{arg("a", structOf("lib_point", fields...))},
 			result: &goType{kind: kindStruct, ctype: structOf("", cField{name: "x", typ: float}, cField{name: "X", typ: float}, cField{typ: float})}},
 	}
-	types := nameTypes(exports, nil, "lib_")
+	types, err := nameTypes(exports, nil, "lib_")
+	if err != nil {
+		t.Fatal(err)
+	}
 	var got []string
 	for _, typ := range types {
 		got = append(got, typ.goName)

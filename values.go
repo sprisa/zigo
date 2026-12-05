@@ -239,12 +239,21 @@ type goParam struct {
 	typ goType
 }
 
+// avoiding returns a parameter's name, changed if it is one that e must
+// avoid.
+func (e export) avoiding(name string) string {
+	for e.avoid[name] {
+		name += "_"
+	}
+	return name
+}
+
 // goParams are the parameters of e's Go function.
 func (e export) goParams() []goParam {
 	var params []goParam
 	if e.function == nil {
 		for i, p := range e.params {
-			params = append(params, goParam{valueParam{mode: modeDirect}, p.name, paramName(p.name, i), p.typ})
+			params = append(params, goParam{valueParam{mode: modeDirect}, p.name, e.avoiding(paramName(p.name, i)), p.typ})
 		}
 		return params
 	}
@@ -261,6 +270,7 @@ func (e export) goParams() []goParam {
 		if e.usesIO() && param.goName == contextParam {
 			param.goName += "_"
 		}
+		param.goName = e.avoiding(param.goName)
 		switch p.mode {
 		case modeEnum, modeValue:
 			param.typ.name = p.typ.goExpr()
